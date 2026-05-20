@@ -310,6 +310,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, currentS
                     <InputField label={apiKeyConfig.label} id="apiKeyInput" type="password" value={apiKeyConfig.value} onChange={(v) => handleSettingChange(apiKeyConfig.key, v)} placeholder={apiKeyConfig.placeholder} />
                   )}
                   <p className="text-xs text-[var(--text-secondary)]">Keys stored locally in <code className="bg-[var(--bg-tertiary)] px-1 rounded font-mono">/data/settings.json</code></p>
+                  <ToggleSwitch
+                    id="isConnectButtonEnabled"
+                    label="Require Connect First"
+                    hint="When disabled, translation requests are sent directly to the API without pressing Connect."
+                    checked={settings.isConnectButtonEnabled}
+                    onChange={(v) => handleSettingChange('isConnectButtonEnabled', v)}
+                  />
                 </Section>
 
                 {/* Presets */}

@@ -413,8 +413,10 @@ export default function App() {
     }
   }, [settings]);
 
+  const canUseApi = !settings.isConnectButtonEnabled || connectionStatus === 'connected';
+
   const handleTranslate = useCallback(async (isRegeneration = false, skipCache = false) => {
-    if (!inputText.trim() || connectionStatus !== 'connected' || !activeProjectId) return;
+    if (!inputText.trim() || !canUseApi || !activeProjectId) return;
 
     // Check translation memory for cached translation (unless regenerating, explicitly skipping, or disabled)
     if (!isRegeneration && !skipCache && settings.isTranslationMemoryEnabled) {
@@ -555,7 +557,7 @@ export default function App() {
     } finally {
       setIsLoading(false);
     }
-  }, [inputText, activeGlossaryTerms, activeCharacters, settings, connectionStatus, activeProjectId, addCharacters, chapterTitle, activeChapterId, updateChapter, addChapter, findTranslation, addTranslation]);
+  }, [inputText, activeGlossaryTerms, activeCharacters, settings, canUseApi, activeProjectId, addCharacters, chapterTitle, activeChapterId, updateChapter, addChapter, findTranslation, addTranslation]);
 
   // Handle using cached translation
   const handleUseCachedTranslation = useCallback(() => {
@@ -718,6 +720,7 @@ export default function App() {
     isLoading,
     inputText,
     connectionStatus,
+    canUseApi,
     isEditMode,
     activeProjectId,
     chapterTitle,
@@ -847,9 +850,9 @@ export default function App() {
 
   // Handler for reading-mode "Translate Next N" button
   const handleReadingModeTranslateNext = useCallback(() => {
-    if (!activeProjectId || isBatchTranslating || connectionStatus !== 'connected') return;
+    if (!activeProjectId || isBatchTranslating || !canUseApi) return;
     batchTranslator.runNextBatch(projectChapters);
-  }, [activeProjectId, isBatchTranslating, connectionStatus, batchTranslator, projectChapters]);
+  }, [activeProjectId, isBatchTranslating, canUseApi, batchTranslator, projectChapters]);
 
   const handleRemoveCharacter = useCallback((id: string) => {
     if (activeProjectId) {
@@ -948,11 +951,12 @@ export default function App() {
   const apiKeyMissing =
     (settings.provider === 'gemini' && !settings.apiKey) ||
     (settings.provider === 'deepseek' && !settings.deepseekApiKey) ||
-    (settings.provider === 'openrouter' && !settings.openRouterApiKey);
+    (settings.provider === 'openrouter' && !settings.openRouterApiKey) ||
+    (settings.provider === 'openai' && (!settings.openaiApiKey || !settings.openaiEndpoint));
 
   const isSaveDisabled = !activeProjectId || !chapterTitle.trim() || !translatedText.trim();
   const isConnectDisabled = apiKeyMissing || connectionStatus === 'connecting' || connectionStatus === 'connected';
-  const isTranslateDisabled = isLoading || !inputText.trim() || connectionStatus !== 'connected' || isEditMode;
+  const isTranslateDisabled = isLoading || !inputText.trim() || !canUseApi || isEditMode;
 
   const translatedTextStyle = {
     fontSize: `${settings.fontSize}rem`,
@@ -1033,17 +1037,21 @@ export default function App() {
             </div>
           </div>
           <div className="flex items-center gap-2 md:gap-4">
-            <ConnectionStatus status={connectionStatus} error={connectionError} />
-            <button
-              onClick={handleConnect}
-              disabled={isConnectDisabled}
-              className="text-sm bg-[var(--bg-tertiary)] hover:brightness-125 font-semibold px-3 py-1.5 rounded-md transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-              title={apiKeyMissing ? `Please set your ${settings.provider} API key in Settings` : ''}
-            >
-              {connectionStatus === 'connecting' ? 'Connecting...' :
-                connectionStatus === 'connected' ? 'Connected' :
-                  connectionStatus === 'error' ? 'Retry' : 'Connect'}
-            </button>
+            {settings.isConnectButtonEnabled && (
+              <>
+                <ConnectionStatus status={connectionStatus} error={connectionError} />
+                <button
+                  onClick={handleConnect}
+                  disabled={isConnectDisabled}
+                  className="text-sm bg-[var(--bg-tertiary)] hover:brightness-125 font-semibold px-3 py-1.5 rounded-md transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  title={apiKeyMissing ? `Please set your ${settings.provider} API key in Settings` : ''}
+                >
+                  {connectionStatus === 'connecting' ? 'Connecting...' :
+                    connectionStatus === 'connected' ? 'Connected' :
+                      connectionStatus === 'error' ? 'Retry' : 'Connect'}
+                </button>
+              </>
+            )}
             <button onClick={() => setIsSettingsOpen(true)} className="p-2 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] transition-colors" aria-label="Open settings">
               <SettingsIcon />
             </button>
@@ -1117,7 +1125,7 @@ export default function App() {
                         ? 'bg-[var(--danger-primary)] hover:brightness-125 text-white'
                         : 'bg-[var(--accent-primary)] hover:bg-[var(--accent-secondary)] text-[var(--text-on-accent)] disabled:bg-gray-700'
                       }`}
-                    title={isEditMode ? "Exit edit mode to translate" : !isLoading && connectionStatus !== 'connected' ? 'Please connect to the model first' : ''}
+                    title={isEditMode ? "Exit edit mode to translate" : !isLoading && !canUseApi ? 'Please connect to the model first' : ''}
                   >
                     {isLoading ? <><StopIcon /> Stop Translating</> : 'Translate'}
                   </button>
@@ -1335,7 +1343,7 @@ export default function App() {
             batchError={batchTranslator.error}
             batchResult={batchTranslator.result}
             clearBatchStatus={batchTranslator.clearStatus}
-            isConnected={connectionStatus === 'connected'}
+            isConnected={canUseApi}
           />
         )}
       </Suspense>
@@ -1393,8 +1401,8 @@ export default function App() {
               {(() => {
                 const untranslatedCount = projectChapters.filter(ch => !ch.translatedText?.trim()).length;
                 const nextBatchCount = Math.min(settings.batchSize, untranslatedCount);
-                const disabled = isBatchTranslating || untranslatedCount === 0 || connectionStatus !== 'connected';
-                const tooltip = connectionStatus !== 'connected'
+                const disabled = isBatchTranslating || untranslatedCount === 0 || !canUseApi;
+                const tooltip = !canUseApi
                   ? 'Please connect to the API first'
                   : untranslatedCount === 0
                     ? 'All chapters are already translated'

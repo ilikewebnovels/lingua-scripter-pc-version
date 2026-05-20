@@ -5,6 +5,7 @@ interface KeyboardShortcutsOptions {
     isLoading: boolean;
     inputText: string;
     connectionStatus: 'idle' | 'connecting' | 'connected' | 'error';
+    canUseApi: boolean;
     isEditMode: boolean;
     activeProjectId: string | null;
     chapterTitle: string;
@@ -33,6 +34,7 @@ export const useKeyboardShortcuts = (options: KeyboardShortcutsOptions) => {
         isLoading,
         inputText,
         connectionStatus,
+        canUseApi,
         isEditMode,
         activeProjectId,
         chapterTitle,
@@ -58,7 +60,7 @@ export const useKeyboardShortcuts = (options: KeyboardShortcutsOptions) => {
             // Ctrl/Cmd + Enter: Translate
             if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
                 event.preventDefault();
-                if (!isLoading && inputText.trim() && connectionStatus === 'connected' && !isEditMode) {
+                if (!isLoading && inputText.trim() && canUseApi && !isEditMode) {
                     onTranslate();
                 }
                 return;
@@ -108,6 +110,7 @@ export const useKeyboardShortcuts = (options: KeyboardShortcutsOptions) => {
         isLoading,
         inputText,
         connectionStatus,
+        canUseApi,
         isEditMode,
         onTranslate,
         activeProjectId,

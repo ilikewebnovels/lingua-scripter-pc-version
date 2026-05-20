@@ -27,7 +27,10 @@ const defaultSettings = {
     isStreamingEnabled: true,
     isTranslationMemoryEnabled: true,
     isAutoCharacterDetectionEnabled: true,
-    reasoningEffort: 'auto'
+    isConnectButtonEnabled: true,
+    reasoningEffort: 'auto',
+    batchSkipTranslated: true,
+    batchSize: 10
 };
 
 // Get settings

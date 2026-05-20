@@ -25,6 +25,7 @@ const DEFAULT_SETTINGS: Settings = {
   isStreamingEnabled: true,
   isTranslationMemoryEnabled: true,
   isAutoCharacterDetectionEnabled: true,
+  isConnectButtonEnabled: true,
   reasoningEffort: 'auto',
   batchSkipTranslated: true,
   batchSize: 10,

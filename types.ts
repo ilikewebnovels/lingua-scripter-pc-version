@@ -23,6 +23,7 @@ export interface Settings {
   isStreamingEnabled: boolean;
   isTranslationMemoryEnabled: boolean;
   isAutoCharacterDetectionEnabled: boolean;
+  isConnectButtonEnabled: boolean;
   reasoningEffort: 'auto' | 'minimum' | 'low' | 'medium' | 'high' | 'maximum';
   // Batch translation settings
   batchSkipTranslated: boolean;
