@@ -810,7 +810,37 @@ router.post('/translate-stream', async (req, res) => {
 
 // Find phrases (for glossary)
 router.post('/find-phrases', async (req, res) => {
-    const { originalText, translatedText, selectedTranslations, model, provider, apiKey, deepseekApiKey, openRouterApiKey, openaiApiKey, openaiEndpoint } = req.body;
+    const {
+        originalText,
+        translatedText,
+        selectedTranslations,
+        apiKey,
+        isGlossaryModelEnabled,
+        glossaryProvider,
+        glossaryModel,
+        glossaryApiKey,
+        glossaryDeepseekApiKey,
+        glossaryOpenRouterApiKey,
+        glossaryOpenaiApiKey,
+        glossaryOpenaiEndpoint,
+        glossaryOpenRouterModelProviders
+    } = req.body;
+    const provider = isGlossaryModelEnabled ? (glossaryProvider || req.body.provider) : req.body.provider;
+    const model = isGlossaryModelEnabled ? (glossaryModel || req.body.model) : req.body.model;
+    const effectiveApiKey = isGlossaryModelEnabled ? (glossaryApiKey || req.body.apiKey) : req.body.apiKey;
+    const providerBody = {
+        ...req.body,
+        provider,
+        model,
+        apiKey: effectiveApiKey,
+        deepseekApiKey: isGlossaryModelEnabled ? (glossaryDeepseekApiKey || req.body.deepseekApiKey) : req.body.deepseekApiKey,
+        openRouterApiKey: isGlossaryModelEnabled ? (glossaryOpenRouterApiKey || req.body.openRouterApiKey) : req.body.openRouterApiKey,
+        openaiApiKey: isGlossaryModelEnabled ? (glossaryOpenaiApiKey || req.body.openaiApiKey) : req.body.openaiApiKey,
+        openaiEndpoint: isGlossaryModelEnabled ? (glossaryOpenaiEndpoint || req.body.openaiEndpoint) : req.body.openaiEndpoint,
+        openRouterModelProviders: isGlossaryModelEnabled
+            ? (glossaryOpenRouterModelProviders ?? req.body.openRouterModelProviders)
+            : req.body.openRouterModelProviders
+    };
     const abortCtl = linkClientAbort(req, res);
 
     const systemInstruction = `You are an expert linguistic analysis tool. Your task is to find the corresponding phrases in an original text given its translation and a list of selected translated phrases. Respond ONLY with a valid JSON object and nothing else. The JSON object should contain an 'entries' key, which holds an array of objects. Each object in the array should have 'translation' and 'original' keys. The 'original' value should be the exact, unmodified phrase from the original text. If a corresponding phrase cannot be found for a given translation, omit it from the array. Do not include any explanatory text, markdown formatting, or anything besides the JSON object.`;
@@ -824,11 +854,14 @@ Respond with a JSON object in the format: {"entries": [{"translation": "...", "o
     const startTime = performance.now();
     try {
         if (provider === 'deepseek' || provider === 'openrouter' || provider === 'openai') {
-            const cfg = resolveOpenAILikeProvider(provider, req.body);
+            const cfg = resolveOpenAILikeProvider(provider, providerBody);
             if (!cfg.ok) return res.status(cfg.status).json({ error: cfg.error });
             const { apiUrl, providerName, headers } = cfg;
 
             const requestPayload = { model, messages: [{ role: 'system', content: systemInstruction }, { role: 'user', content: userPrompt }], temperature: 0.1, response_format: { type: 'json_object' } };
+            if (provider === 'openrouter' && providerBody.openRouterModelProviders?.trim()) {
+                requestPayload.route = { providers: providerBody.openRouterModelProviders.split(',').map(p => p.trim()) };
+            }
 
             const response = await fetch(apiUrl, { method: 'POST', headers, body: JSON.stringify(requestPayload), signal: abortCtl.signal });
             const data = await response.json();
@@ -843,7 +876,7 @@ Respond with a JSON object in the format: {"entries": [{"translation": "...", "o
             res.json(JSON.parse(jsonString));
 
         } else { // Gemini
-            if (!apiKey) return res.status(400).json({ error: "Gemini API Key is missing." });
+            if (!effectiveApiKey) return res.status(400).json({ error: "Gemini API Key is missing." });
 
             const requestPayload = {
                 model,
@@ -855,7 +888,7 @@ Respond with a JSON object in the format: {"entries": [{"translation": "...", "o
                     responseSchema: { type: Type.OBJECT, properties: { entries: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { translation: { type: Type.STRING }, original: { type: Type.STRING } }, required: ['translation', 'original'] } } }, required: ['entries'] }
                 }
             };
-            const ai = new GoogleGenAI({ apiKey: apiKey });
+            const ai = new GoogleGenAI({ apiKey: effectiveApiKey });
             const response = await ai.models.generateContent(requestPayload);
             const jsonString = response.text.trim();
             logApiCall({ provider: 'Gemini', endpoint: '/find-phrases', requestPayload, response, fullResponseText: jsonString, startTime, endTime: performance.now() });

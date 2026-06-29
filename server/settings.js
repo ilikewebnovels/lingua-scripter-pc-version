@@ -16,6 +16,15 @@ const defaultSettings = {
     openaiEndpoint: '',
     openRouterModelProviders: '',
     model: 'gemini-2.5-flash',
+    isGlossaryModelEnabled: false,
+    glossaryProvider: 'gemini',
+    glossaryModel: 'gemini-2.5-flash',
+    glossaryApiKey: '',
+    glossaryDeepseekApiKey: '',
+    glossaryOpenRouterApiKey: '',
+    glossaryOpenaiApiKey: '',
+    glossaryOpenaiEndpoint: '',
+    glossaryOpenRouterModelProviders: '',
     theme: 'blue',
     fontFamily: 'font-sans',
     fontSize: 1,
@@ -35,7 +44,8 @@ const defaultSettings = {
 
 // Get settings
 router.get('/', async (req, res) => {
-    res.json(await readData(SETTINGS_FILE, defaultSettings));
+    const settings = await readData(SETTINGS_FILE, defaultSettings);
+    res.json({ ...defaultSettings, ...settings });
 });
 
 // Save settings

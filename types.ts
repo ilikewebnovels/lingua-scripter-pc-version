@@ -3,8 +3,10 @@ export interface GlossaryEntry {
   translation: string;
 }
 
+export type AiProvider = 'gemini' | 'deepseek' | 'openrouter' | 'openai';
+
 export interface Settings {
-  provider: 'gemini' | 'deepseek' | 'openrouter' | 'openai';
+  provider: AiProvider;
   apiKey: string; // Gemini API Key
   deepseekApiKey: string;
   openRouterApiKey: string;
@@ -12,6 +14,15 @@ export interface Settings {
   openaiEndpoint: string;
   openRouterModelProviders: string; // Comma-separated list
   model: string;
+  isGlossaryModelEnabled: boolean;
+  glossaryProvider: AiProvider;
+  glossaryModel: string;
+  glossaryApiKey: string;
+  glossaryDeepseekApiKey: string;
+  glossaryOpenRouterApiKey: string;
+  glossaryOpenaiApiKey: string;
+  glossaryOpenaiEndpoint: string;
+  glossaryOpenRouterModelProviders: string;
   theme: 'light' | 'dark' | 'blue';
   fontFamily: string;
   fontSize: number;

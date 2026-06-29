@@ -174,6 +174,10 @@ const SENSITIVE_KEYS = new Set([
     'deepseekApiKey',
     'openRouterApiKey',
     'openaiApiKey',
+    'glossaryApiKey',
+    'glossaryDeepseekApiKey',
+    'glossaryOpenRouterApiKey',
+    'glossaryOpenaiApiKey',
     'authorization',
     'Authorization',
 ]);

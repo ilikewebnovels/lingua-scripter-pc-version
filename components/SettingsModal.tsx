@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Settings, Preset, PresetSettings } from '../types';
+import { AiProvider, Settings, Preset, PresetSettings } from '../types';
 import { usePresets } from '../hooks/usePresets';
 import { getPromptPreview, getOpenAIModels, getModels } from '../services/geminiService';
 
@@ -27,6 +27,28 @@ const languages = [
   "English", "Spanish", "French", "German", "Japanese",
   "Korean", "Chinese (Simplified)", "Russian", "Portuguese", "Italian"
 ];
+
+const providerOptions = [
+  { value: 'gemini', label: 'Google Gemini' },
+  { value: 'deepseek', label: 'DeepSeek' },
+  { value: 'openrouter', label: 'OpenRouter' },
+  { value: 'openai', label: 'OpenAI-Compatible' }
+];
+
+const getDefaultModelForProvider = (provider: AiProvider) => {
+  if (provider === 'gemini') return 'gemini-2.5-flash';
+  if (provider === 'deepseek') return 'deepseek-chat';
+  if (provider === 'openrouter') return 'mistralai/mistral-7b-instruct';
+  return 'gpt-4o';
+};
+
+const isModelLikelyForProvider = (provider: AiProvider, model: string) => {
+  if (!model) return false;
+  if (provider === 'gemini') return model.startsWith('gemini');
+  if (provider === 'deepseek') return model.startsWith('deepseek');
+  if (provider === 'openrouter') return !model.startsWith('gemini') && !model.startsWith('deepseek') && !model.startsWith('gpt-');
+  return model.startsWith('gpt-') || model.startsWith('o');
+};
 
 // Icons
 const TrashIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" /></svg>;
@@ -126,6 +148,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, currentS
   const [modelSearch, setModelSearch] = useState('');
   const [isFetchingModels, setIsFetchingModels] = useState(false);
   const [fetchModelsError, setFetchModelsError] = useState<string | null>(null);
+  const [glossaryModels, setGlossaryModels] = useState<{ id: string }[]>([]);
+  const [glossaryModelSearch, setGlossaryModelSearch] = useState('');
+  const [isFetchingGlossaryModels, setIsFetchingGlossaryModels] = useState(false);
+  const [fetchGlossaryModelsError, setFetchGlossaryModelsError] = useState<string | null>(null);
 
   // Tab state
   const [activeTab, setActiveTab] = useState<'connection' | 'translation' | 'display'>('connection');
@@ -139,6 +165,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, currentS
       setPromptPreviewError(null);
       setModels([]);
       setFetchModelsError(null);
+      setGlossaryModels([]);
+      setFetchGlossaryModelsError(null);
     }
   }, [isOpen, currentSettings]);
 
@@ -148,22 +176,17 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, currentS
     setSettings(prev => ({ ...prev, [key]: value }));
   };
 
-  const handleApiKeyProviderChange = (provider: 'gemini' | 'deepseek' | 'openrouter' | 'openai') => {
+  const handleApiKeyProviderChange = (provider: AiProvider) => {
     handleSettingChange('provider', provider);
-    if (provider === 'gemini' && !settings.model.startsWith('gemini')) {
-      handleSettingChange('model', 'gemini-2.5-flash');
-    } else if (provider === 'deepseek' && !settings.model.startsWith('deepseek')) {
-      handleSettingChange('model', 'deepseek-chat');
-    } else if (provider === 'openrouter') {
-      const isOtherPlatform = settings.model.startsWith('gemini') || settings.model.startsWith('deepseek');
-      if (isOtherPlatform || !settings.model) {
-        handleSettingChange('model', 'mistralai/mistral-7b-instruct');
-      }
-    } else if (provider === 'openai') {
-      const isOtherPlatform = settings.model.startsWith('gemini') || settings.model.startsWith('deepseek');
-      if (isOtherPlatform || !settings.model) {
-        handleSettingChange('model', 'gpt-4o');
-      }
+    if (!isModelLikelyForProvider(provider, settings.model)) {
+      handleSettingChange('model', getDefaultModelForProvider(provider));
+    }
+  };
+
+  const handleGlossaryProviderChange = (provider: AiProvider) => {
+    handleSettingChange('glossaryProvider', provider);
+    if (!isModelLikelyForProvider(provider, settings.glossaryModel)) {
+      handleSettingChange('glossaryModel', getDefaultModelForProvider(provider));
     }
   };
 
@@ -245,6 +268,39 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, currentS
     setIsFetchingModels(false);
   };
 
+  const handleFetchGlossaryModels = async () => {
+    const glossaryOpenaiEndpoint = settings.glossaryOpenaiEndpoint || settings.openaiEndpoint;
+    const glossaryOpenaiApiKey = settings.glossaryOpenaiApiKey || settings.openaiApiKey;
+    if (settings.glossaryProvider === 'openai' && (!glossaryOpenaiEndpoint || !glossaryOpenaiApiKey)) {
+      setFetchGlossaryModelsError("Please enter both the OpenAI-compatible API endpoint and key.");
+      return;
+    }
+    setIsFetchingGlossaryModels(true);
+    setFetchGlossaryModelsError(null);
+    setGlossaryModels([]);
+
+    const glossaryFetchSettings: Settings = {
+      ...settings,
+      apiKey: settings.glossaryApiKey || settings.apiKey,
+      deepseekApiKey: settings.glossaryDeepseekApiKey || settings.deepseekApiKey,
+      openRouterApiKey: settings.glossaryOpenRouterApiKey || settings.openRouterApiKey,
+      openaiApiKey: glossaryOpenaiApiKey,
+      openaiEndpoint: glossaryOpenaiEndpoint,
+      openRouterModelProviders: settings.glossaryOpenRouterModelProviders || settings.openRouterModelProviders
+    };
+
+    const result = settings.glossaryProvider === 'openai'
+      ? await getOpenAIModels(glossaryOpenaiEndpoint, glossaryOpenaiApiKey)
+      : await getModels(settings.glossaryProvider, glossaryFetchSettings);
+
+    if ('models' in result) {
+      setGlossaryModels(result.models.sort((a, b) => a.id.localeCompare(b.id)));
+    } else {
+      setFetchGlossaryModelsError(result.error);
+    }
+    setIsFetchingGlossaryModels(false);
+  };
+
   const getApiKeyConfig = () => {
     const keyMap: Record<string, { label: string; value: string; key: keyof Settings; placeholder: string }> = {
       gemini: { label: 'Gemini API Key', value: settings.apiKey, key: 'apiKey', placeholder: 'Enter your Gemini API key' },
@@ -254,7 +310,17 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, currentS
     return keyMap[settings.provider] || keyMap.gemini;
   };
 
+  const getGlossaryApiKeyConfig = () => {
+    const keyMap: Record<string, { label: string; value: string; key: keyof Settings; fallbackLabel: string; placeholder: string }> = {
+      gemini: { label: 'Glossary Gemini API Key', value: settings.glossaryApiKey, key: 'glossaryApiKey', fallbackLabel: 'main Gemini key', placeholder: 'Leave blank to reuse main Gemini key' },
+      deepseek: { label: 'Glossary DeepSeek API Key', value: settings.glossaryDeepseekApiKey, key: 'glossaryDeepseekApiKey', fallbackLabel: 'main DeepSeek key', placeholder: 'Leave blank to reuse main DeepSeek key' },
+      openrouter: { label: 'Glossary OpenRouter API Key', value: settings.glossaryOpenRouterApiKey, key: 'glossaryOpenRouterApiKey', fallbackLabel: 'main OpenRouter key', placeholder: 'Leave blank to reuse main OpenRouter key' }
+    };
+    return keyMap[settings.glossaryProvider] || keyMap.gemini;
+  };
+
   const apiKeyConfig = getApiKeyConfig();
+  const glossaryApiKeyConfig = getGlossaryApiKeyConfig();
 
   const tabClass = (tab: string) => `flex-1 py-2 text-sm font-medium rounded-md transition-colors ${activeTab === tab
     ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)] shadow'
@@ -292,13 +358,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, currentS
                     label="Provider"
                     id="apiProvider"
                     value={settings.provider}
-                    onChange={(v) => handleApiKeyProviderChange(v as 'gemini' | 'deepseek' | 'openrouter' | 'openai')}
-                    options={[
-                      { value: 'gemini', label: 'Google Gemini' },
-                      { value: 'deepseek', label: 'DeepSeek' },
-                      { value: 'openrouter', label: 'OpenRouter' },
-                      { value: 'openai', label: 'OpenAI-Compatible' }
-                    ]}
+                    onChange={(v) => handleApiKeyProviderChange(v as AiProvider)}
+                    options={providerOptions}
                   />
 
                   {settings.provider === 'openai' ? (
@@ -374,6 +435,101 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, currentS
 
                   {settings.provider === 'openrouter' && (
                     <InputField label="Model Providers (optional)" id="orProviders" value={settings.openRouterModelProviders} onChange={(v) => handleSettingChange('openRouterModelProviders', v)} placeholder="openai, anthropic" hint="Comma-separated. Leave blank for any." />
+                  )}
+                </Section>
+
+                <Section title="Glossary Adding" icon={<svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-[var(--accent-primary)]" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M4 3a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V5a2 2 0 00-2-2H4zm1 3a1 1 0 000 2h6a1 1 0 100-2H5zm0 3a1 1 0 000 2h10a1 1 0 100-2H5zm0 3a1 1 0 100 2h4a1 1 0 100-2H5z" clipRule="evenodd" /></svg>} defaultOpen={false}>
+                  <ToggleSwitch
+                    id="isGlossaryModelEnabled"
+                    label="Use Separate Glossary Model"
+                    hint="When enabled, AI glossary quick-add uses this provider and model instead of the translation model."
+                    checked={settings.isGlossaryModelEnabled}
+                    onChange={(v) => handleSettingChange('isGlossaryModelEnabled', v)}
+                  />
+
+                  {settings.isGlossaryModelEnabled && (
+                    <>
+                      <SelectField
+                        label="Glossary Provider"
+                        id="glossaryProvider"
+                        value={settings.glossaryProvider}
+                        onChange={(v) => handleGlossaryProviderChange(v as AiProvider)}
+                        options={providerOptions}
+                      />
+
+                      {settings.glossaryProvider === 'openai' ? (
+                        <div className="grid grid-cols-2 gap-3">
+                          <InputField
+                            label="Glossary API Endpoint"
+                            id="glossaryOpenaiEndpoint"
+                            value={settings.glossaryOpenaiEndpoint}
+                            onChange={(v) => handleSettingChange('glossaryOpenaiEndpoint', v)}
+                            placeholder={settings.openaiEndpoint || "https://api.openai.com"}
+                            hint="Leave blank to reuse the main endpoint."
+                          />
+                          <InputField
+                            label="Glossary API Key"
+                            id="glossaryOpenaiApiKey"
+                            type="password"
+                            value={settings.glossaryOpenaiApiKey}
+                            onChange={(v) => handleSettingChange('glossaryOpenaiApiKey', v)}
+                            placeholder="Leave blank to reuse main key"
+                          />
+                        </div>
+                      ) : (
+                        <InputField
+                          label={glossaryApiKeyConfig.label}
+                          id="glossaryApiKeyInput"
+                          type="password"
+                          value={glossaryApiKeyConfig.value}
+                          onChange={(v) => handleSettingChange(glossaryApiKeyConfig.key, v)}
+                          placeholder={glossaryApiKeyConfig.placeholder}
+                          hint={`Leave blank to reuse the ${glossaryApiKeyConfig.fallbackLabel}.`}
+                        />
+                      )}
+
+                      {settings.glossaryProvider === 'openrouter' || settings.glossaryProvider === 'openai' ? (
+                        <InputField
+                          label="Glossary Model"
+                          id="glossaryModel"
+                          value={settings.glossaryModel}
+                          onChange={(v) => handleSettingChange('glossaryModel', v)}
+                          placeholder={settings.glossaryProvider === 'openrouter' ? "e.g., google/gemini-2.5-flash" : "e.g., gpt-4o-mini"}
+                        />
+                      ) : (
+                        <SelectField
+                          label="Glossary Model"
+                          id="glossaryModel"
+                          value={settings.glossaryModel}
+                          onChange={(v) => handleSettingChange('glossaryModel', v)}
+                          options={settings.glossaryProvider === 'gemini'
+                            ? [{ value: 'gemini-2.5-flash', label: 'gemini-2.5-flash' }, { value: 'gemini-2.5-pro', label: 'gemini-2.5-pro' }]
+                            : [{ value: 'deepseek-chat', label: 'deepseek-chat' }, { value: 'deepseek-reasoner', label: 'deepseek-reasoner' }]}
+                        />
+                      )}
+
+                      <button
+                        onClick={handleFetchGlossaryModels}
+                        disabled={isFetchingGlossaryModels || (settings.glossaryProvider === 'openai' && (!(settings.glossaryOpenaiEndpoint || settings.openaiEndpoint) || !(settings.glossaryOpenaiApiKey || settings.openaiApiKey))) || (settings.glossaryProvider === 'gemini' && !(settings.glossaryApiKey || settings.apiKey)) || (settings.glossaryProvider === 'deepseek' && !(settings.glossaryDeepseekApiKey || settings.deepseekApiKey)) || (settings.glossaryProvider === 'openrouter' && !(settings.glossaryOpenRouterApiKey || settings.openRouterApiKey))}
+                        className="w-full text-xs font-medium py-2 px-3 rounded-md transition-colors bg-[var(--bg-tertiary)] hover:brightness-125 disabled:opacity-50 flex items-center justify-center gap-2"
+                      >
+                        {isFetchingGlossaryModels ? <LoadingSpinner /> : 'Fetch Glossary Models'}
+                      </button>
+                      {fetchGlossaryModelsError && <p className="text-xs text-center text-[var(--danger-primary)]">{fetchGlossaryModelsError}</p>}
+                      {glossaryModels.length > 0 && (
+                        <>
+                          <input type="text" placeholder="Search glossary models..." value={glossaryModelSearch} onChange={(e) => setGlossaryModelSearch(e.target.value)} className="w-full bg-[var(--bg-tertiary)] border border-[var(--border-primary)] rounded-md px-3 py-1.5 text-sm text-[var(--text-primary)] outline-none" />
+                          <select value={settings.glossaryModel} onChange={(e) => handleSettingChange('glossaryModel', e.target.value)} className="w-full bg-[var(--bg-tertiary)] border border-[var(--border-primary)] rounded-md px-3 py-1.5 text-sm text-[var(--text-primary)] outline-none">
+                            <option value="">Select a fetched model...</option>
+                            {glossaryModels.filter(m => m.id.toLowerCase().includes(glossaryModelSearch.toLowerCase())).map(m => <option key={m.id} value={m.id}>{m.id}</option>)}
+                          </select>
+                        </>
+                      )}
+
+                      {settings.glossaryProvider === 'openrouter' && (
+                        <InputField label="Glossary Model Providers (optional)" id="glossaryOrProviders" value={settings.glossaryOpenRouterModelProviders} onChange={(v) => handleSettingChange('glossaryOpenRouterModelProviders', v)} placeholder="openai, anthropic" hint="Comma-separated. Leave blank for any." />
+                      )}
+                    </>
                   )}
                 </Section>
 
