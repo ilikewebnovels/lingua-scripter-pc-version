@@ -265,4 +265,29 @@ router.delete('/:id', async (req, res) => {
     }
 });
 
+// Check the snapshot under the same lock as editor writes. Sync never deletes chapters.
+router.post('/sync/:projectId', async (req, res) => {
+    const { projectId } = req.params;
+    const { versions, chapters } = req.body ?? {};
+    const validId = id => typeof id === 'string' && /^[a-zA-Z0-9-]{1,80}$/.test(id);
+    if (!validId(projectId) || !Array.isArray(versions) || !Array.isArray(chapters) || !chapters.length ||
+        chapters.some(c => !c || c.projectId !== projectId || !validId(c.id) || !Number.isSafeInteger(c.updatedAt) ||
+            !Number.isSafeInteger(c.createdAt) || !Number.isSafeInteger(c.chapterNumber) ||
+            [c.title, c.originalText, c.translatedText].some(s => typeof s !== 'string'))) return res.sendStatus(400);
+    const byId = new Map(chapters.map(c => [c.id, c]));
+    if (byId.size !== chapters.length) return res.sendStatus(400);
+    try {
+        await withProjectLock(projectId, async () => {
+            const current = await readProjectChapters(projectId);
+            if (versions.length !== current.length || current.some((c, i) =>
+                versions[i]?.[0] !== c.id || versions[i]?.[1] !== c.updatedAt || !byId.has(c.id))) {
+                return res.sendStatus(409);
+            }
+            for (const c of current) if (byId.get(c.id).updatedAt <= c.updatedAt) byId.set(c.id, c);
+            await writeProjectChapters(projectId, [...byId.values()]);
+            res.json({ count: byId.size });
+        });
+    } catch { res.sendStatus(500); }
+});
+
 export default router;

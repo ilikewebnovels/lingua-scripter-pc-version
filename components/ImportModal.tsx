@@ -63,7 +63,7 @@ function stripHtml(html: string): string {
 /**
  * Parse EPUB file into chapters (client-side)
  */
-async function parseEpub(arrayBuffer: ArrayBuffer): Promise<{ title: string; originalText: string; translatedText: string }[]> {
+export async function parseEpub(arrayBuffer: ArrayBuffer): Promise<{ title: string; originalText: string; translatedText: string }[]> {
     const chapters: { title: string; originalText: string; translatedText: string }[] = [];
 
     const zip = await JSZip.loadAsync(arrayBuffer);
@@ -180,7 +180,7 @@ async function parseEpub(arrayBuffer: ArrayBuffer): Promise<{ title: string; ori
  * to "single chapter" — see the regression where every imported file landed as
  * one giant blob.
  */
-async function parseTxt(text: string): Promise<{ title: string; originalText: string; translatedText: string }[]> {
+export async function parseTxt(text: string): Promise<{ title: string; originalText: string; translatedText: string }[]> {
     const chapters: { title: string; originalText: string; translatedText: string }[] = [];
 
     // Normalise CRLF / lone CR to LF so anchors and `[^\n]` behave predictably.
@@ -228,7 +228,7 @@ async function parseTxt(text: string): Promise<{ title: string; originalText: st
             const end = i < splitPoints.length - 1 ? splitPoints[i + 1].index : text.length;
             const chapterText = text.substring(start, end).trim();
 
-            if (chapterText.length > 50) {
+            if (chapterText.length > 0) {
                 chapters.push({
                     title: splitPoints[i].title,
                     originalText: chapterText,
@@ -238,9 +238,9 @@ async function parseTxt(text: string): Promise<{ title: string; originalText: st
         }
 
         // If there's substantial content before the first heading, keep it as a Prologue.
-        if (splitPoints[0].index > 100) {
+        if (splitPoints[0].index > 0) {
             const prologueText = text.substring(0, splitPoints[0].index).trim();
-            if (prologueText.length > 100) {
+            if (prologueText.length > 0) {
                 chapters.unshift({
                     title: 'Prologue',
                     originalText: prologueText,

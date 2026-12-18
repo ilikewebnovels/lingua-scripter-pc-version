@@ -66,7 +66,7 @@ export interface UseBatchTranslatorOptions {
     settings: Settings;
     glossary: GlossaryEntry[];
     characterDB: Character[];
-    onUpdateChapter: (id: string, updates: Partial<Chapter>) => Promise<void>;
+    onUpdateChapter: (projectId: string, id: string, updates: Pick<Chapter, 'translatedText'>) => Promise<void>;
     onAddCharacters: (characters: Omit<Character, 'id'>[]) => void;
     onBatchStart: (chapterIds: string[]) => void;
     onBatchProgress: (progress: BatchProgressPayload) => void;
@@ -121,6 +121,11 @@ export const useBatchTranslator = ({
             return null;
         }
 
+        const projectId = chapters[0].projectId;
+        if (chapters.some(ch => ch.projectId !== projectId)) {
+            setError('Select chapters from one project per batch.');
+            return null;
+        }
         // Notify parent
         const chapterIds = chapters.map(ch => ch.id);
         onBatchStart(chapterIds);
@@ -173,7 +178,7 @@ export const useBatchTranslator = ({
                             });
                         }
                     } else if (progress.type === 'chapter_complete' && progress.chapterId && progress.fullText) {
-                        await onUpdateChapter(progress.chapterId, {
+                        await onUpdateChapter(projectId, progress.chapterId, {
                             translatedText: progress.fullText,
                         });
                         translatedCount++;
@@ -227,7 +232,7 @@ export const useBatchTranslator = ({
                 let translatedCount = 0;
                 for (const translation of response.translations) {
                     if (translation.translatedText) {
-                        await onUpdateChapter(translation.chapterId, {
+                        await onUpdateChapter(projectId, translation.chapterId, {
                             translatedText: translation.translatedText,
                         });
                         translatedCount++;

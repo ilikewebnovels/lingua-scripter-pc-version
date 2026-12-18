@@ -9,23 +9,39 @@
     "dev": "vite",
     "dev:setup": "node start-dev-server.js",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "mobile:dev": "vite mobile --host localhost",
+    "mobile:build": "vite build mobile",
+    "mobile:test": "tsx --test tests/mobile.test.ts",
+    "android:sync": "npm run mobile:build && cap sync android",
+    "android:build": "npm run android:sync && cd android && gradlew.bat assembleDebug"
   },
   "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/app": "^7.1.2",
+    "@capacitor/core": "^7.6.11",
+    "@capacitor/filesystem": "^7.1.9",
+    "@capacitor/share": "^7.0.4",
     "@google/genai": "^1.15.0",
     "cors": "^2.8.5",
-    "epubjs": "^0.3.93",
+    "epubjs": "^0.4.2",
     "express": "^4.19.2",
+    "idb": "^8.0.4",
     "jszip": "^3.10.1",
+    "lucide-react": "^0.468.0",
     "multer": "^2.0.0",
     "pdf-parse": "^2.4.5",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "selfsigned": "^5.5.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.6.11",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
+    "fake-indexeddb": "^6.2.9",
+    "tsx": "^4.23.16",
     "typescript": "^5.5.3",
     "vite": "^7.1.4"
   }

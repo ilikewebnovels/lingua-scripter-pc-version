@@ -216,7 +216,7 @@ const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, project, cha
       }, 1000);
     } catch (error) {
       console.error("EPUB export failed:", error);
-      setExportError(`EPUB export failed: ${error.message}`);
+      setExportError(`EPUB export failed: ${error instanceof Error ? error.message : String(error)}`);
       setIsExportingEpub(false);
     }
   }, [project, chaptersToExport, onClose]);

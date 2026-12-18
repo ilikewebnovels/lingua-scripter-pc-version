@@ -5,7 +5,8 @@
  * Refactored for maintainability: routes split into focused modules
  */
 import express from 'express';
-import cors from 'cors';
+import { localRequests } from './server/localRequests.js';
+import { wireless } from './server/wireless.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -39,7 +40,8 @@ const app = express();
 const port = 3001;
 
 // Middleware
-app.use(cors());
+app.disable('x-powered-by');
+app.use(localRequests);
 app.use(express.json({ limit: '50mb' }));
 
 // Serve project images statically
@@ -54,6 +56,7 @@ app.use(express.static(path.join(__dirname, 'dist')));
 
 // Data CRUD routes
 app.use('/api/projects', projectsRouter);
+app.use('/api/wireless', wireless);
 app.use('/api/chapters', chaptersRouter);
 app.use('/api/glossaries', glossariesRouter);
 app.use('/api/characters', charactersRouter);
@@ -80,7 +83,7 @@ app.get('*', (req, res) => {
 // ===================
 // Server Start
 // ===================
-app.listen(port, async () => {
+app.listen(port, '127.0.0.1', async () => {
     // Ensure data directories exist
     await ensureDir(DATA_DIR);
     await ensureDir(GLOSSARIES_DIR);

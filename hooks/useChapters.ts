@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { Chapter } from '../types';
 
 const API_URL = '/api';
@@ -6,24 +6,36 @@ const API_URL = '/api';
 export const useChapters = () => {
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [loadingProjectId, setLoadingProjectId] = useState<string | null>(null);
+  const pendingLoad = useRef<AbortController | null>(null);
+  useEffect(() => () => pendingLoad.current?.abort(), []);
 
   // Fetch chapters for a specific project (lazy loading)
   const fetchChaptersByProject = useCallback(async (projectId: string | null) => {
+    pendingLoad.current?.abort();
     if (!projectId) {
+      pendingLoad.current = null;
+      setLoadingProjectId(null);
       setChapters([]);
       return;
     }
 
+    const controller = new AbortController();
+    pendingLoad.current = controller;
     setLoadingProjectId(projectId);
     try {
-      const response = await fetch(`${API_URL}/chapters/project/${projectId}`);
+      const response = await fetch(`${API_URL}/chapters/project/${projectId}`, { signal: controller.signal });
       if (!response.ok) throw new Error('Failed to fetch chapters');
-      setChapters(await response.json());
+      const loaded = await response.json();
+      if (!controller.signal.aborted) setChapters(loaded);
     } catch (error) {
+      if (controller.signal.aborted) return;
       console.error("Failed to load chapters for project", error);
       setChapters([]);
     } finally {
-      setLoadingProjectId(null);
+      if (!controller.signal.aborted) {
+        pendingLoad.current = null;
+        setLoadingProjectId(null);
+      }
     }
   }, []);
 
@@ -62,18 +74,19 @@ export const useChapters = () => {
     }
   }, []);
 
-  const updateChapter = useCallback(async (id: string, updates: Partial<Omit<Chapter, 'id' | 'projectId' | 'createdAt'>>) => {
+  const updateChapter = useCallback(async (projectId: string, id: string, updates: Partial<Omit<Chapter, 'id' | 'projectId' | 'createdAt'>>) => {
     try {
       const response = await fetch(`${API_URL}/chapters/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates),
+        body: JSON.stringify({ ...updates, projectId }),
       });
       if (!response.ok) throw new Error('Failed to update chapter');
       const updatedChapter = await response.json();
-      setChapters(prev => prev.map(c => c.id === id ? updatedChapter : c));
+      setChapters(prev => prev.map(c => c.id === id && c.projectId === projectId ? updatedChapter : c));
     } catch (error) {
       console.error("Failed to update chapter", error);
+      throw error;
     }
   }, []);
 

@@ -312,10 +312,11 @@ export default function App() {
     setConnectionStatus('idle');
   }, [settings.provider, settings.model, settings.apiKey, settings.deepseekApiKey, settings.openRouterApiKey]);
 
-  // Load chapter data when activeChapterId changes
+  // Updates to other chapters preserve this object and must not reset the draft.
+  const selectedChapter = projectChapters[currentChapterIndex];
   useEffect(() => {
     if (activeChapterId) {
-      const chapter = chapters.find(c => c.id === activeChapterId);
+      const chapter = selectedChapter;
       if (chapter) {
         setChapterTitle(chapter.title);
         setInputText(chapter.originalText);
@@ -333,7 +334,7 @@ export default function App() {
       setSelectedWords([]);
       setIsEditMode(false);
     }
-  }, [activeChapterId, chapters]);
+  }, [activeChapterId, selectedChapter]);
 
   // Persist last-read chapter to the project, debounced. The timer must NOT
   // depend on `chapters` — auto-save while typing, streaming translation
@@ -535,7 +536,7 @@ export default function App() {
           setSaveStatus('saving');
           // Use captured IDs to save to the correct chapter (the one that was active when translation started)
           if (capturedChapterId) {
-            await updateChapter(capturedChapterId, chapterData);
+            await updateChapter(capturedProjectId, capturedChapterId, chapterData);
           } else {
             const newChapter = await addChapter({ ...chapterData, projectId: capturedProjectId });
             // Only update activeChapterId if user is still on the same context
@@ -547,6 +548,7 @@ export default function App() {
           setTimeout(() => setSaveStatus('idle'), 1500);
         } catch (saveError) {
           console.error('Auto-save failed:', saveError);
+          setError('Translation finished, but saving failed. Please save again.');
           setSaveStatus('idle');
         }
       }
@@ -604,7 +606,7 @@ export default function App() {
 
     try {
       if (activeChapterId) {
-        await updateChapter(activeChapterId, chapterData);
+        await updateChapter(activeProjectId, activeChapterId, chapterData);
       } else {
         const newChapter = await addChapter({ ...chapterData, projectId: activeProjectId });
         setActiveChapterId(newChapter.id);
@@ -819,7 +821,12 @@ export default function App() {
     for (const ch of targets) {
       const next = glossaryReplaceAll(ch.translatedText || '', oldTranslation, newTranslation, settings.targetLanguage);
       if (next !== ch.translatedText) {
-        await updateChapter(ch.id, { translatedText: next });
+        try {
+          await updateChapter(ch.projectId, ch.id, { translatedText: next });
+        } catch {
+          setError(`Stopped at ${ch.title}: save failed. Earlier changes may already be saved.`);
+          break;
+        }
       }
     }
     setRetranslatePrompt(null);
