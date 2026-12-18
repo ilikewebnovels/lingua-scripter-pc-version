@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AiProvider, Settings, Preset, PresetSettings } from '../types';
+import { AiProvider, Settings, PresetSettings } from '../types';
 import { usePresets } from '../hooks/usePresets';
 import { getPromptPreview, getOpenAIModels, getModels } from '../services/geminiService';
 

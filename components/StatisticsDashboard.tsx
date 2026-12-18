@@ -13,7 +13,6 @@ interface StatisticsDashboardProps {
   isOpen: boolean;
   onClose: () => void;
   projects: Project[];
-  chapters: Chapter[];
   selectedProjectId: string | null;
 }
 
@@ -55,27 +54,20 @@ const StatisticsDashboard: React.FC<StatisticsDashboardProps> = ({
   isOpen,
   onClose,
   projects,
-  chapters,
   selectedProjectId,
 }) => {
   const [selectedTokenizer, setSelectedTokenizer] = useState<TokenizerModel>('general');
   const [viewMode, setViewMode] = useState<'all' | 'project'>('all');
   const [allChapters, setAllChapters] = useState<Chapter[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
 
   // Fetch all chapters when modal opens
   useEffect(() => {
     if (isOpen) {
-      setIsLoading(true);
       fetch('/api/chapters')
         .then(res => res.json())
-        .then(data => {
-          setAllChapters(data);
-          setIsLoading(false);
-        })
+        .then(setAllChapters)
         .catch(err => {
           console.error('Failed to fetch all chapters:', err);
-          setIsLoading(false);
         });
     }
   }, [isOpen]);

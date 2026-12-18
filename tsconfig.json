@@ -17,6 +17,6 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["."],
-  "exclude": ["node_modules", "dist", "server.js", "data", "vite.config.ts"],
+  "exclude": ["node_modules", "dist", "desktop/target", "Windows", "data", "vite.config.ts"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

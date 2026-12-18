@@ -32,3 +32,6 @@ data/
 *.apk
 *.jks
 *.p12
+/desktop/target/
+/Windows/
+/Lingua-Scripter-Windows*.zip

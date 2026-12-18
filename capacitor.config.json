@@ -1,6 +1,0 @@
-{
-  "appId": "app.linguascripter.reader",
-  "appName": "Lingua Scripter",
-  "webDir": "mobile/dist",
-  "android": { "adjustMarginsForEdgeToEdge": "force" }
-}

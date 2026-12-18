@@ -48,21 +48,6 @@ export const useProjects = () => {
     }
   }, []);
 
-  const updateProjectProfilePic = useCallback(async (projectId: string, profilePic: string) => {
-    try {
-      const response = await fetch(`${API_URL}/projects/${projectId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ profilePic }),
-      });
-      if (!response.ok) throw new Error('Failed to update project');
-      const updatedProject = await response.json();
-      setProjects(prev => prev.map(p => (p.id === projectId ? updatedProject : p)));
-    } catch (error) {
-      console.error("Failed to update project profile picture", error);
-    }
-  }, []);
-
   const updateProject = useCallback(async (projectId: string, updates: { name?: string; profilePic?: string; lastChapterId?: string; lastChapterTitle?: string }) => {
     try {
       const response = await fetch(`${API_URL}/projects/${projectId}`, {
@@ -79,15 +64,5 @@ export const useProjects = () => {
     }
   }, []);
 
-  const deleteProject = useCallback(async (id: string) => {
-    try {
-      const response = await fetch(`${API_URL}/projects/${id}`, { method: 'DELETE' });
-      if (!response.ok) throw new Error('Failed to delete project');
-      setProjects(prev => prev.filter(project => project.id !== id));
-    } catch (error) {
-      console.error("Failed to delete project from server", error);
-    }
-  }, []);
-
-  return { projects, addProject, updateProjectProfilePic, updateProject, deleteProject };
+  return { projects, addProject, updateProject };
 };

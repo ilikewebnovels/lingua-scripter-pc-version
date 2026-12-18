@@ -7,7 +7,7 @@ import { readData, writeData, TRANSLATION_MEMORY_FILE } from './utils.js';
 const router = express.Router();
 
 // Get translation memory
-router.get('/', async (req, res) => {
+router.get('/', async (_, res) => {
     res.json(await readData(TRANSLATION_MEMORY_FILE, {}));
 });
 

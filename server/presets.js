@@ -7,7 +7,7 @@ import { readData, writeData, PRESETS_FILE } from './utils.js';
 const router = express.Router();
 
 // Get all presets
-router.get('/', async (req, res) => res.json(await readData(PRESETS_FILE, [])));
+router.get('/', async (_, res) => res.json(await readData(PRESETS_FILE, [])));
 
 // Create a new preset
 router.post('/', async (req, res) => {

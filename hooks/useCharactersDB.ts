@@ -63,33 +63,12 @@ export const useCharactersDB = () => {
     prevCharacterDBsRef.current = characterDBs;
   }, [characterDBs, debouncedSave]);
 
-  const addCharacter = useCallback((projectId: string, character: Omit<Character, 'id'>) => {
-    if (!projectId || !character.name) return;
-    setCharacterDBs(prev => {
-      const projectDB = prev[projectId] || [];
-      const existing = projectDB.some(entry => entry.name.toLowerCase() === character.name.toLowerCase());
-      if (existing) {
-        return prev; // Don't add if character already exists
-      }
-      const characterWithDefaults = {
-        ...character,
-        translatedName: character.translatedName || character.name, // Default translated to original
-      };
-      const newCharacter = { ...characterWithDefaults, id: crypto.randomUUID() };
-      const newProjectDB = [...projectDB, newCharacter];
-      return { ...prev, [projectId]: newProjectDB.sort((a, b) => a.name.localeCompare(b.name)) };
-    });
-  }, []);
-
   const addCharacters = useCallback((projectId: string, characters: Omit<Character, 'id'>[]) => {
-    console.log('[useCharactersDB] addCharacters called - projectId:', projectId, 'characters:', characters);
     if (!projectId || characters.length === 0) {
-      console.log('[useCharactersDB] Early return - no projectId or empty characters');
       return;
     }
     setCharacterDBs(prev => {
       const projectDB = prev[projectId] || [];
-      console.log('[useCharactersDB] Existing characters in project:', projectDB.length);
       const newCharacters = characters.filter(charToAdd =>
         !projectDB.some(existingChar => existingChar.name.toLowerCase() === charToAdd.name.toLowerCase())
       ).map(c => ({
@@ -98,18 +77,14 @@ export const useCharactersDB = () => {
         id: crypto.randomUUID()
       }));
 
-      console.log('[useCharactersDB] New characters after filtering duplicates:', newCharacters.length);
       if (newCharacters.length === 0) {
-        console.log('[useCharactersDB] All characters were duplicates, no changes');
         return prev;
       }
 
       const newProjectDB = [...projectDB, ...newCharacters];
-      console.log('[useCharactersDB] Updated project character count:', newProjectDB.length);
       return { ...prev, [projectId]: newProjectDB.sort((a, b) => a.name.localeCompare(b.name)) };
     });
   }, []);
-
 
   const removeCharacter = useCallback((projectId: string, id: string) => {
     if (!projectId) return;
@@ -134,57 +109,5 @@ export const useCharactersDB = () => {
     });
   }, []);
 
-  const deleteCharacterDB = useCallback(async (projectId: string) => {
-    if (!projectId) return;
-
-    setCharacterDBs(prev => {
-      const newDBs = { ...prev };
-      delete newDBs[projectId];
-      return newDBs;
-    });
-
-    try {
-      const response = await fetch(`${API_URL}/characters/${projectId}`, { method: 'DELETE' });
-      if (!response.ok) throw new Error('Failed to delete character database from server');
-    } catch (error) {
-      console.error(`Failed to delete character database for project ${projectId}`, error);
-    }
-  }, []);
-
-  const updateCharacterEntryWithGenderInfo = useCallback((projectId: string, characterName: string, newGender: string, newPronouns: string) => {
-    if (!projectId || !characterName || !newGender || !newPronouns) return;
-
-    setCharacterDBs(prev => {
-      const projectDB = prev[projectId] || [];
-      const newProjectDB = projectDB.map(entry => {
-        // Check if this is the character we want to update
-        // We match by name and check if current gender is "Unknown" and pronouns are "they/them"
-        if (
-          entry.name.toLowerCase() === characterName.toLowerCase() &&
-          entry.gender === "Unknown" &&
-          entry.pronouns === "they/them"
-        ) {
-          // Update the entry with the new gender and pronouns
-          return {
-            ...entry,
-            gender: newGender,
-            pronouns: newPronouns
-          };
-        }
-        return entry;
-      });
-
-      // Only update state if changes were made
-      if (JSON.stringify(projectDB) !== JSON.stringify(newProjectDB)) {
-        return {
-          ...prev,
-          [projectId]: newProjectDB.sort((a, b) => a.name.localeCompare(b.name))
-        };
-      }
-
-      return prev;
-    });
-  }, []);
-
-  return { characterDBs, addCharacter, addCharacters, removeCharacter, updateCharacter, deleteCharacterDB, updateCharacterEntryWithGenderInfo };
+  return { characterDBs, addCharacters, removeCharacter, updateCharacter };
 };

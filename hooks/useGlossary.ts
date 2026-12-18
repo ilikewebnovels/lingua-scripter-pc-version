@@ -104,24 +104,5 @@ export const useGlossary = () => {
     });
   }, []);
 
-  const deleteGlossary = useCallback(async (projectId: string) => {
-    if (!projectId) return;
-    
-    // Optimistic UI update
-    setGlossaries(prev => {
-      const newGlossaries = { ...prev };
-      delete newGlossaries[projectId];
-      return newGlossaries;
-    });
-
-    try {
-      const response = await fetch(`${API_URL}/glossaries/${projectId}`, { method: 'DELETE' });
-      if (!response.ok) throw new Error('Failed to delete glossary from server');
-    } catch (error) {
-       console.error(`Failed to delete glossary for project ${projectId}`, error);
-       // In a real-world app, you might want to revert the state here on failure.
-    }
-  }, []);
-  
-  return { glossaries, addTerm, removeTerm, updateTerm, deleteGlossary };
+  return { glossaries, addTerm, removeTerm, updateTerm };
 };

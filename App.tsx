@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef, Suspense, useDeferredValue } from 'react';
 import GlossaryQuickAdd from './components/GlossaryQuickAdd';
 import ProjectSidebar from './components/ProjectSidebar';
-import WelcomeScreen from './components/WelcomeScreen';
 import ProjectSelector from './components/ProjectSelector';
 import CharacterAwareRenderer from './components/CharacterAwareRenderer';
 import TextStats from './components/TextStats';
@@ -19,7 +18,7 @@ import { useTranslationMemory } from './hooks/useTranslationMemory';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useBatchTranslator } from './hooks/useBatchTranslator';
 import { translateText, translateTextStream, testConnection, findOriginalPhrases, analyzeForCharacters } from './services/geminiService';
-import { GlossaryEntry, Project, Character, BatchChapterStatus, BatchTranslationProgress } from './types';
+import { GlossaryEntry, Character, BatchChapterStatus } from './types';
 import { TokenizerModel } from './utils/tokenizer';
 import { buildBoundaryRegex } from './utils/regexBoundary';
 import { replaceAll as glossaryReplaceAll } from './utils/glossaryReplace';
@@ -54,15 +53,12 @@ const GlossaryRetranslateModal = React.lazy(() => import('./components/GlossaryR
 // Import types separately (not lazy-loaded)
 import type { ProjectBackup } from './components/BackupRestoreModal';
 
-
-
-
 export default function App() {
-  const { glossaries, addTerm, removeTerm, updateTerm, deleteGlossary } = useGlossary();
-  const { characterDBs, addCharacters, removeCharacter, updateCharacter, deleteCharacterDB } = useCharactersDB();
+  const { glossaries, addTerm, removeTerm, updateTerm } = useGlossary();
+  const { characterDBs, addCharacters, removeCharacter, updateCharacter } = useCharactersDB();
   const { settings, saveSettings } = useSettings();
-  const { projects, addProject, updateProjectProfilePic, updateProject, deleteProject } = useProjects();
-  const { chapters, loadingProjectId, fetchChaptersByProject, fetchAllChapters, addChapter, updateChapter, deleteChapter, deleteChaptersByProjectId, addChaptersBatch } = useChapters();
+  const { projects, addProject, updateProject } = useProjects();
+  const { chapters, loadingProjectId, fetchChaptersByProject, addChapter, updateChapter, deleteChapter, addChaptersBatch } = useChapters();
 
   // App State
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
@@ -190,7 +186,6 @@ export default function App() {
     }
   }, [nextChapter]);
 
-
   // Effect for fullscreen keyboard navigation
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -261,7 +256,6 @@ export default function App() {
 
     return () => clearTimeout(timeoutId);
   }, [deferredInputText, glossaryPatterns, characterPatterns]);
-
 
   // Apply theme class to the HTML element
   useEffect(() => {
@@ -739,7 +733,6 @@ export default function App() {
     setIsExportModalOpen,
   });
 
-
   const handleClearTexts = () => {
     setInputText('');
     setTranslatedText('');
@@ -833,9 +826,7 @@ export default function App() {
   }, [retranslatePrompt, projectChapters, updateChapter, settings.targetLanguage]);
 
   const handleAddCharacters = useCallback((characters: Omit<Character, 'id'>[]) => {
-    console.log('[App] handleAddCharacters called with', characters.length, 'characters, activeProjectId:', activeProjectId);
     if (activeProjectId) {
-      console.log('[App] Adding characters to project:', activeProjectId);
       addCharacters(activeProjectId, characters);
     } else {
       console.warn('[App] Cannot add characters - no active project!');
@@ -986,17 +977,8 @@ export default function App() {
           activeChapterId={activeChapterId}
           onSelectProject={handleSelectProject}
           onSelectChapter={setActiveChapterId}
-          onAddProject={addProject}
-          onUpdateProjectProfilePic={updateProjectProfilePic}
-          onDeleteProject={deleteProject}
           onDeleteChapter={handleDeleteChapter}
-          onDeleteChapters={deleteChaptersByProjectId}
-          onDeleteGlossary={deleteGlossary}
-          onDeleteCharacterDB={deleteCharacterDB}
           onNewChapter={handleNewChapter}
-
-          onOpenStatistics={() => setIsStatisticsOpen(true)}
-          onOpenBackupRestore={() => setIsBackupRestoreOpen(true)}
           glossary={activeGlossary}
           addTerm={handleAddTerm}
           removeTerm={handleRemoveTerm}
@@ -1276,15 +1258,12 @@ export default function App() {
         )}
       </Suspense>
 
-
-
       <Suspense fallback={<ModalLoader />}>
         {isStatisticsOpen && (
           <StatisticsDashboard
             isOpen={isStatisticsOpen}
             onClose={() => setIsStatisticsOpen(false)}
             projects={projects}
-            chapters={chapters}
             selectedProjectId={activeProjectId}
           />
         )}

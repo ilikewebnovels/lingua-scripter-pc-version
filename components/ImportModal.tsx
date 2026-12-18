@@ -410,7 +410,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
         const chaptersToImport: { title: string; originalText: string; translatedText: string; projectId: string }[] = [];
         let skipped = 0;
 
-        selectedChapters.forEach((ch, idx) => {
+        selectedChapters.forEach(ch => {
             // The chapter number will be assigned sequentially starting from highest existing + 1
             // So we check if this parsed chapter's "position" in the sequence would conflict
             // Since server assigns new numbers, we skip if title suggests same chapter

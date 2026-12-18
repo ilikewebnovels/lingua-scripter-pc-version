@@ -70,16 +70,6 @@ export interface Character {
   pronouns: string;
 }
 
-export interface CharacterDBHook {
-  characterDBs: Record<string, Character[]>;
-  addCharacter: (projectId: string, character: Omit<Character, 'id'>) => void;
-  addCharacters: (projectId: string, characters: Omit<Character, 'id'>[]) => void;
-  removeCharacter: (projectId: string, id: string) => void;
-  updateCharacter: (projectId: string, id: string, updatedCharacter: Character) => void;
-  deleteCharacterDB: (projectId: string) => void;
-  updateCharacterEntryWithGenderInfo: (projectId: string, characterName: string, newGender: string, newPronouns: string) => void;
-}
-
 // Settings that can be part of a preset
 export type PresetSettings = Pick<Settings, 'model' | 'sourceLanguage' | 'targetLanguage' | 'provider'>;
 

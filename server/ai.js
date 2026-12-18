@@ -4,7 +4,7 @@
  */
 import express from 'express';
 import { GoogleGenAI, HarmCategory, HarmBlockThreshold, Type } from '@google/genai';
-import { logApiCall, validateExternalEndpoint } from './utils.js';
+import { validateExternalEndpoint } from './utils.js';
 
 // Small helper: reject obviously SSRF-prone openaiEndpoint values before fetching.
 // Returns true on success, sends an HTTP error and returns false on failure.
@@ -27,7 +27,7 @@ const guardOpenAIEndpoint = (endpoint, res, status = 400) => {
 // our handler yields to the event loop and abort the upstream fetch before
 // it ever starts. ServerResponse#close, by contrast, only fires when the
 // underlying connection actually terminates.
-const linkClientAbort = (req, res) => {
+const linkClientAbort = res => {
     const controller = new AbortController();
     const onClose = () => {
         if (!res.writableEnded) controller.abort();
@@ -93,12 +93,6 @@ const buildSafetySettings = () => [
     { category: HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT, threshold: HarmBlockThreshold.BLOCK_NONE },
     { category: HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT, threshold: HarmBlockThreshold.BLOCK_NONE },
     { category: HarmCategory.HARM_CATEGORY_CIVIC_INTEGRITY, threshold: HarmBlockThreshold.BLOCK_NONE },
-    { category: HarmCategory.HARM_CATEGORY_DEROGATORY, threshold: HarmBlockThreshold.BLOCK_NONE },
-    { category: HarmCategory.HARM_CATEGORY_TOXICITY, threshold: HarmBlockThreshold.BLOCK_NONE },
-    { category: HarmCategory.HARM_CATEGORY_VIOLENCE, threshold: HarmBlockThreshold.BLOCK_NONE },
-    { category: HarmCategory.HARM_CATEGORY_SEXUAL, threshold: HarmBlockThreshold.BLOCK_NONE },
-    { category: HarmCategory.HARM_CATEGORY_MEDICAL, threshold: HarmBlockThreshold.BLOCK_NONE },
-    { category: HarmCategory.HARM_CATEGORY_DANGEROUS, threshold: HarmBlockThreshold.BLOCK_NONE },
 ];
 
 // Build prompt for translation
@@ -207,24 +201,21 @@ router.post('/models', async (req, res) => {
 // Test connection
 router.post('/test-connection', async (req, res) => {
     const { model, provider, apiKey } = req.body;
-    const startTime = performance.now();
     try {
         if (provider === 'deepseek' || provider === 'openrouter' || provider === 'openai') {
             const cfg = resolveOpenAILikeProvider(provider, req.body);
             if (!cfg.ok) return res.status(cfg.status).json({ success: false, message: cfg.error });
-            const { apiUrl, providerName, headers } = cfg;
+            const { apiUrl, headers } = cfg;
             const requestPayload = { model, messages: [{ role: 'user', content: 'Hello' }], max_tokens: 5 };
             const response = await fetch(apiUrl, { method: 'POST', headers, body: JSON.stringify(requestPayload) });
             const data = await response.json();
             if (!response.ok) throw new Error(data.error?.message || 'Connection failed.');
-            logApiCall({ provider: providerName, endpoint: '/test-connection', requestPayload, response: data, fullResponseText: data.choices[0].message.content, startTime, endTime: performance.now() });
             res.json({ success: true, message: "Connection successful." });
         } else { // Gemini
             if (!apiKey) return res.status(400).json({ success: false, message: "Gemini API Key is missing." });
             const ai = new GoogleGenAI({ apiKey: apiKey });
             const requestPayload = { model, contents: "Hello" };
             const response = await ai.models.generateContent(requestPayload);
-            logApiCall({ provider: 'Gemini', endpoint: '/test-connection', requestPayload, response, fullResponseText: response.text, startTime, endTime: performance.now() });
             if (response && typeof response.text === 'string') {
                 res.json({ success: true, message: "Connection successful." });
             } else {
@@ -254,8 +245,8 @@ router.post('/prompt-preview', (req, res) => {
 
 // Translation (non-streaming)
 router.post('/translate', async (req, res) => {
-    const { text, glossary, model, systemInstruction, temperature, provider, apiKey, deepseekApiKey, openRouterApiKey, openaiApiKey, openaiEndpoint, openRouterModelProviders, projectId, mentionedCharacters, targetLanguage } = req.body;
-    const abortCtl = linkClientAbort(req, res);
+    const { text, glossary, model, systemInstruction, temperature, provider, apiKey, openRouterModelProviders, mentionedCharacters, targetLanguage } = req.body;
+    const abortCtl = linkClientAbort(res);
 
     let finalSystemInstruction = systemInstruction.replace(/\{\{targetLanguage\}\}/g, targetLanguage || 'English');
     if (!systemInstruction.includes('{{targetLanguage}}')) {
@@ -264,7 +255,6 @@ router.post('/translate', async (req, res) => {
 
     const newSystemInstruction = `${finalSystemInstruction}\n\nIn addition to the translation, identify all characters in the text. For each character found, provide their original name from the source text and their name translated into ${targetLanguage || 'English'}. Your response MUST be a single valid JSON object with two keys: "translation" (a string containing the full translated text) and "characters" (an array of objects, where each object has "name", "translatedName", "gender", and "pronouns"). If no characters are found, provide an empty array for the "characters" key. The 'name' field must be the original, raw name.`;
     const { userPrompt } = buildPrompt(text, glossary, mentionedCharacters);
-    const startTime = performance.now();
 
     try {
         let translation = "";
@@ -273,7 +263,7 @@ router.post('/translate', async (req, res) => {
         if (provider === 'deepseek' || provider === 'openrouter' || provider === 'openai') {
             const cfg = resolveOpenAILikeProvider(provider, req.body);
             if (!cfg.ok) return res.status(cfg.status).json({ error: cfg.error });
-            const { apiUrl, providerName, headers } = cfg;
+            const { apiUrl, headers } = cfg;
 
             const requestPayload = {
                 model,
@@ -299,7 +289,6 @@ router.post('/translate', async (req, res) => {
             } else {
                 translation = jsonString;
             }
-            logApiCall({ provider: providerName, endpoint: '/translate', requestPayload, response: data, fullResponseText: jsonString, startTime, endTime: performance.now() });
 
         } else { // Gemini
             if (!apiKey) return res.status(400).json({ error: "Gemini API Key is missing." });
@@ -340,7 +329,6 @@ router.post('/translate', async (req, res) => {
             const parsed = JSON.parse(jsonString);
             translation = parsed.translation || '';
             newCharacters = parsed.characters || [];
-            logApiCall({ provider: 'Gemini', endpoint: '/translate', requestPayload, response, fullResponseText: jsonString, startTime, endTime: performance.now() });
         }
 
         res.json({ translation, newCharacters });
@@ -353,22 +341,17 @@ router.post('/translate', async (req, res) => {
 // Batch Translation - combines multiple chapters in one request using the SAME simple JSON format as single translation
 // This approach saves API requests while maintaining compatibility with all providers
 router.post('/translate-batch', async (req, res) => {
-    const { chapters, glossary, model, systemInstruction, temperature, provider, apiKey, deepseekApiKey, openRouterApiKey, openaiApiKey, openaiEndpoint, openRouterModelProviders, mentionedCharacters, targetLanguage } = req.body;
-    const abortCtl = linkClientAbort(req, res);
+    const { chapters, glossary, model, systemInstruction, temperature, provider, apiKey, openRouterModelProviders, mentionedCharacters, targetLanguage } = req.body;
+    const abortCtl = linkClientAbort(res);
 
     if (!chapters || !Array.isArray(chapters) || chapters.length === 0) {
         return res.status(400).json({ error: 'chapters array is required' });
     }
 
-    console.log(`[Batch Translation] Starting combined translation of ${chapters.length} chapters`);
-    console.log(`[Batch Translation] Provider: ${provider}, Model: ${model}`);
-
     // Build combined text with chapter markers
     const combinedText = chapters.map((ch, idx) =>
         `[CHAPTER_${idx + 1}_START]\n${ch.originalText}\n[CHAPTER_${idx + 1}_END]`
     ).join('\n\n');
-
-    console.log(`[Batch Translation] Combined text length: ${combinedText.length} characters`);
 
     // Prepare system instruction - SAME format as single translation, but with chapter marker instructions
     let finalSystemInstruction = systemInstruction.replace(/\{\{targetLanguage\}\}/g, targetLanguage || 'English');
@@ -385,7 +368,6 @@ IMPORTANT: The text contains ${chapters.length} chapters marked with [CHAPTER_N_
 In addition to the translation, identify all characters across ALL chapters. For each character found, provide their original name from the source text and their name translated into ${targetLanguage || 'English'}. Your response MUST be a single valid JSON object with two keys: "translation" (a string containing the full translated text WITH chapter markers preserved) and "characters" (an array of objects, where each object has "name", "translatedName", "gender", and "pronouns"). If no characters are found, provide an empty array for the "characters" key. The 'name' field must be the original, raw name.`;
 
     const { userPrompt } = buildPrompt(combinedText, glossary, mentionedCharacters);
-    const startTime = performance.now();
 
     try {
         let fullTranslation = "";
@@ -394,7 +376,7 @@ In addition to the translation, identify all characters across ALL chapters. For
         if (provider === 'deepseek' || provider === 'openrouter' || provider === 'openai') {
             const cfg = resolveOpenAILikeProvider(provider, req.body);
             if (!cfg.ok) return res.status(cfg.status).json({ error: cfg.error });
-            const { apiUrl, providerName, headers } = cfg;
+            const { apiUrl, headers } = cfg;
 
             // SAME request payload structure as single translation
             const requestPayload = {
@@ -408,16 +390,13 @@ In addition to the translation, identify all characters across ALL chapters. For
                 requestPayload.route = { providers: openRouterModelProviders.split(',').map(p => p.trim()) };
             }
 
-            console.log(`[Batch Translation] Calling ${providerName} API`);
-
             const response = await fetch(apiUrl, { method: 'POST', headers, body: JSON.stringify(requestPayload), signal: abortCtl.signal });
 
             // Check content type before parsing
             const contentType = response.headers.get('content-type');
             if (!contentType || !contentType.includes('application/json')) {
-                const textResponse = await response.text();
-                console.error(`[Batch] ${providerName} returned non-JSON:`, textResponse.substring(0, 300));
-                throw new Error(`${providerName} API returned an invalid response. Status: ${response.status}`);
+                await response.body?.cancel();
+                throw new Error(`${cfg.providerName} API returned an invalid response. Status: ${response.status}`);
             }
 
             const data = await response.json();
@@ -434,7 +413,6 @@ In addition to the translation, identify all characters across ALL chapters. For
             } else {
                 fullTranslation = jsonString;
             }
-            logApiCall({ provider: providerName, endpoint: '/translate-batch', requestPayload, response: data, fullResponseText: jsonString, startTime, endTime: performance.now() });
 
         } else { // Gemini - use SAME schema as single translation
             if (!apiKey) {
@@ -477,7 +455,6 @@ In addition to the translation, identify all characters across ALL chapters. For
             const parsed = JSON.parse(jsonString);
             fullTranslation = parsed.translation || '';
             allCharacters = parsed.characters || [];
-            logApiCall({ provider: 'Gemini', endpoint: '/translate-batch', requestPayload, response, fullResponseText: jsonString, startTime, endTime: performance.now() });
         }
 
         // Split the combined translation back into individual chapters using the markers
@@ -509,7 +486,6 @@ In addition to the translation, identify all characters across ALL chapters. For
             });
         }
 
-        console.log(`[Batch Translation] Successfully split translation into ${results.length} chapters`);
         res.json({ translations: results, characters: allCharacters });
 
     } catch (error) {
@@ -520,22 +496,17 @@ In addition to the translation, identify all characters across ALL chapters. For
 
 // Batch Translation (streaming) - streams translation with chapter markers to prevent timeouts
 router.post('/translate-batch-stream', async (req, res) => {
-    const { chapters, glossary, model, systemInstruction, temperature, provider, apiKey, deepseekApiKey, openRouterApiKey, openaiApiKey, openaiEndpoint, openRouterModelProviders, mentionedCharacters, targetLanguage } = req.body;
-    const abortCtl = linkClientAbort(req, res);
+    const { chapters, glossary, model, systemInstruction, temperature, provider, apiKey, openRouterModelProviders, mentionedCharacters, targetLanguage } = req.body;
+    const abortCtl = linkClientAbort(res);
 
     if (!chapters || !Array.isArray(chapters) || chapters.length === 0) {
         return res.status(400).json({ error: 'chapters array is required' });
     }
 
-    console.log(`[Batch Stream] Starting streaming translation of ${chapters.length} chapters`);
-    console.log(`[Batch Stream] Provider: ${provider}, Model: ${model}`);
-
     // Build combined text with chapter markers
     const combinedText = chapters.map((ch, idx) =>
         `[CHAPTER_${idx + 1}_START]\n${ch.originalText}\n[CHAPTER_${idx + 1}_END]`
     ).join('\n\n');
-
-    console.log(`[Batch Stream] Combined text length: ${combinedText.length} characters`);
 
     // Prepare system instruction - same as regular batch but with streaming-friendly format
     let finalSystemInstruction = systemInstruction.replace(/\{\{targetLanguage\}\}/g, targetLanguage || 'English');
@@ -556,14 +527,11 @@ Do NOT output any JSON. Just output the translated text with the chapter markers
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Transfer-Encoding', 'chunked');
 
-    const startTime = performance.now();
-    let fullResponseText = "";
-
     try {
         if (provider === 'deepseek' || provider === 'openrouter' || provider === 'openai') {
             const cfg = resolveOpenAILikeProvider(provider, req.body);
             if (!cfg.ok) throw new Error(cfg.error);
-            const { apiUrl, providerName, headers } = cfg;
+            const { apiUrl, headers } = cfg;
 
             const requestPayload = {
                 model,
@@ -575,8 +543,6 @@ Do NOT output any JSON. Just output the translated text with the chapter markers
             if (provider === 'openrouter' && openRouterModelProviders?.trim()) {
                 requestPayload.route = { providers: openRouterModelProviders.split(',').map(p => p.trim()) };
             }
-
-            console.log(`[Batch Stream] Calling ${providerName} API with streaming`);
 
             const response = await fetch(apiUrl, { method: 'POST', headers, body: JSON.stringify(requestPayload), signal: abortCtl.signal });
 
@@ -609,7 +575,6 @@ Do NOT output any JSON. Just output the translated text with the chapter markers
                                     const json = JSON.parse(data);
                                     const content = json.choices[0]?.delta?.content;
                                     if (content) {
-                                        fullResponseText += content;
                                         res.write(content);
                                     }
                                 } catch (e) { /* ignore */ }
@@ -637,7 +602,6 @@ Do NOT output any JSON. Just output the translated text with the chapter markers
                             const json = JSON.parse(data);
                             const content = json.choices[0]?.delta?.content;
                             if (content) {
-                                fullResponseText += content;
                                 res.write(content);
                             }
                         } catch (e) {
@@ -646,8 +610,6 @@ Do NOT output any JSON. Just output the translated text with the chapter markers
                     }
                 }
             }
-
-            logApiCall({ provider: providerName, endpoint: '/translate-batch-stream', requestPayload, response: { note: "Streaming response" }, fullResponseText, startTime, endTime: performance.now(), isStreaming: true });
 
         } else { // Gemini
             if (!apiKey) throw new Error("Gemini API Key is missing.");
@@ -662,19 +624,14 @@ Do NOT output any JSON. Just output the translated text with the chapter markers
             const ai = new GoogleGenAI({ apiKey: apiKey });
             const responseStream = await ai.models.generateContentStream(requestPayload);
 
-            let lastChunk;
             for await (const chunk of responseStream) {
                 if (abortCtl.signal.aborted) break;
                 const chunkText = chunk.text;
-                fullResponseText += chunkText;
-                lastChunk = chunk;
                 res.write(chunkText);
             }
 
-            logApiCall({ provider: 'Gemini', endpoint: '/translate-batch-stream', requestPayload, response: lastChunk, fullResponseText, startTime, endTime: performance.now(), isStreaming: true });
         }
 
-        console.log(`[Batch Stream] Streaming completed, total length: ${fullResponseText.length}`);
         res.end();
 
     } catch (error) {
@@ -686,8 +643,8 @@ Do NOT output any JSON. Just output the translated text with the chapter markers
 
 // Translation (streaming)
 router.post('/translate-stream', async (req, res) => {
-    const { text, glossary, model, systemInstruction, temperature, provider, apiKey, deepseekApiKey, openRouterApiKey, openaiApiKey, openaiEndpoint, openRouterModelProviders, mentionedCharacters, targetLanguage } = req.body;
-    const abortCtl = linkClientAbort(req, res);
+    const { text, glossary, model, systemInstruction, temperature, provider, apiKey, openRouterModelProviders, mentionedCharacters, targetLanguage } = req.body;
+    const abortCtl = linkClientAbort(res);
 
     let finalSystemInstruction = systemInstruction.replace(/\{\{targetLanguage\}\}/g, targetLanguage || 'English');
     if (!systemInstruction.includes('{{targetLanguage}}')) {
@@ -697,14 +654,12 @@ router.post('/translate-stream', async (req, res) => {
     const { userPrompt } = buildPrompt(text, glossary, mentionedCharacters);
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Transfer-Encoding', 'chunked');
-    const startTime = performance.now();
-    let fullResponseText = "";
 
     try {
         if (provider === 'deepseek' || provider === 'openrouter' || provider === 'openai') {
             const cfg = resolveOpenAILikeProvider(provider, req.body);
             if (!cfg.ok) throw new Error(cfg.error);
-            const { apiUrl, providerName, headers } = cfg;
+            const { apiUrl, headers } = cfg;
 
             const requestPayload = {
                 model,
@@ -740,7 +695,6 @@ router.post('/translate-stream', async (req, res) => {
                                     const json = JSON.parse(data);
                                     const content = json.choices[0]?.delta?.content;
                                     if (content) {
-                                        fullResponseText += content;
                                         res.write(content);
                                     }
                                 } catch (e) { /* ignore */ }
@@ -768,7 +722,6 @@ router.post('/translate-stream', async (req, res) => {
                             const json = JSON.parse(data);
                             const content = json.choices[0]?.delta?.content;
                             if (content) {
-                                fullResponseText += content;
                                 res.write(content);
                             }
                         } catch (e) {
@@ -777,7 +730,6 @@ router.post('/translate-stream', async (req, res) => {
                     }
                 }
             }
-            logApiCall({ provider: providerName, endpoint: '/translate-stream', requestPayload, response: { note: "Usage data not available in final stream chunk." }, fullResponseText, startTime, endTime: performance.now(), isStreaming: true });
 
         } else { // Gemini
             if (!apiKey) throw new Error("Gemini API Key is missing.");
@@ -790,15 +742,11 @@ router.post('/translate-stream', async (req, res) => {
             };
             const ai = new GoogleGenAI({ apiKey: apiKey });
             const responseStream = await ai.models.generateContentStream(requestPayload);
-            let lastChunk;
             for await (const chunk of responseStream) {
                 if (abortCtl.signal.aborted) break;
                 const chunkText = chunk.text;
-                fullResponseText += chunkText;
-                lastChunk = chunk;
                 res.write(chunkText);
             }
-            logApiCall({ provider: 'Gemini', endpoint: '/translate-stream', requestPayload, response: lastChunk, fullResponseText, startTime, endTime: performance.now(), isStreaming: true });
         }
         res.end();
     } catch (error) {
@@ -814,7 +762,6 @@ router.post('/find-phrases', async (req, res) => {
         originalText,
         translatedText,
         selectedTranslations,
-        apiKey,
         isGlossaryModelEnabled,
         glossaryProvider,
         glossaryModel,
@@ -841,7 +788,7 @@ router.post('/find-phrases', async (req, res) => {
             ? (glossaryOpenRouterModelProviders ?? req.body.openRouterModelProviders)
             : req.body.openRouterModelProviders
     };
-    const abortCtl = linkClientAbort(req, res);
+    const abortCtl = linkClientAbort(res);
 
     const systemInstruction = `You are an expert linguistic analysis tool. Your task is to find the corresponding phrases in an original text given its translation and a list of selected translated phrases. Respond ONLY with a valid JSON object and nothing else. The JSON object should contain an 'entries' key, which holds an array of objects. Each object in the array should have 'translation' and 'original' keys. The 'original' value should be the exact, unmodified phrase from the original text. If a corresponding phrase cannot be found for a given translation, omit it from the array. Do not include any explanatory text, markdown formatting, or anything besides the JSON object.`;
     const userPrompt = `
@@ -851,12 +798,11 @@ Find the exact phrases in the "Original Text" that correspond to the following t
 ${selectedTranslations.map(t => `- "${t}"`).join('\n')}
 Respond with a JSON object in the format: {"entries": [{"translation": "...", "original": "..."}, ...]}`;
 
-    const startTime = performance.now();
     try {
         if (provider === 'deepseek' || provider === 'openrouter' || provider === 'openai') {
             const cfg = resolveOpenAILikeProvider(provider, providerBody);
             if (!cfg.ok) return res.status(cfg.status).json({ error: cfg.error });
-            const { apiUrl, providerName, headers } = cfg;
+            const { apiUrl, headers } = cfg;
 
             const requestPayload = { model, messages: [{ role: 'system', content: systemInstruction }, { role: 'user', content: userPrompt }], temperature: 0.1, response_format: { type: 'json_object' } };
             if (provider === 'openrouter' && providerBody.openRouterModelProviders?.trim()) {
@@ -872,7 +818,6 @@ Respond with a JSON object in the format: {"entries": [{"translation": "...", "o
             if (!jsonMatch || !jsonMatch[0]) throw new Error("AI did not return a valid JSON object.");
             jsonString = jsonMatch[0];
 
-            logApiCall({ provider: providerName, endpoint: '/find-phrases', requestPayload, response: data, fullResponseText: jsonString, startTime, endTime: performance.now() });
             res.json(JSON.parse(jsonString));
 
         } else { // Gemini
@@ -891,7 +836,6 @@ Respond with a JSON object in the format: {"entries": [{"translation": "...", "o
             const ai = new GoogleGenAI({ apiKey: effectiveApiKey });
             const response = await ai.models.generateContent(requestPayload);
             const jsonString = response.text.trim();
-            logApiCall({ provider: 'Gemini', endpoint: '/find-phrases', requestPayload, response, fullResponseText: jsonString, startTime, endTime: performance.now() });
             res.json(JSON.parse(jsonString));
         }
     } catch (error) {
@@ -902,18 +846,17 @@ Respond with a JSON object in the format: {"entries": [{"translation": "...", "o
 
 // Analyze characters
 router.post('/analyze-characters', async (req, res) => {
-    const { originalText, model, provider, apiKey, deepseekApiKey, openRouterApiKey, openaiApiKey, openaiEndpoint, targetLanguage } = req.body;
-    const abortCtl = linkClientAbort(req, res);
+    const { originalText, model, provider, apiKey, targetLanguage } = req.body;
+    const abortCtl = linkClientAbort(res);
 
     const systemInstruction = `Analyze the provided text to identify all characters. For each character, provide their original name, their name translated into ${targetLanguage || 'English'}, their gender (e.g., "Male", "Female", "Non-binary", or "Unknown"), and common pronouns (e.g., "he/him", "she/her", "they/them"). Respond ONLY with a valid JSON object. The object must have a single key "characters" which is an array of objects. Each object in the array should have "name", "translatedName", "gender", and "pronouns" keys. The 'name' field must be the original, raw name from the source text. If no characters are found, return an empty array. Do not include any explanatory text, markdown formatting, or anything besides the JSON object.`;
     const userPrompt = `Text to analyze:\n---\n${originalText}\n---\n`;
 
-    const startTime = performance.now();
     try {
         if (provider === 'deepseek' || provider === 'openrouter' || provider === 'openai') {
             const cfg = resolveOpenAILikeProvider(provider, req.body);
             if (!cfg.ok) return res.status(cfg.status).json({ error: cfg.error });
-            const { apiUrl, providerName, headers } = cfg;
+            const { apiUrl, headers } = cfg;
 
             const requestPayload = { model, messages: [{ role: 'system', content: systemInstruction }, { role: 'user', content: userPrompt }], temperature: 0.1, response_format: { type: 'json_object' } };
 
@@ -926,7 +869,6 @@ router.post('/analyze-characters', async (req, res) => {
             if (!jsonMatch || !jsonMatch[0]) throw new Error("AI did not return a valid JSON object for character analysis.");
             jsonString = jsonMatch[0];
 
-            logApiCall({ provider: providerName, endpoint: '/analyze-characters', requestPayload, response: data, fullResponseText: jsonString, startTime, endTime: performance.now() });
             res.json(JSON.parse(jsonString));
 
         } else { // Gemini
@@ -963,7 +905,6 @@ router.post('/analyze-characters', async (req, res) => {
             const ai = new GoogleGenAI({ apiKey: apiKey });
             const response = await ai.models.generateContent(requestPayload);
             const jsonString = response.text.trim();
-            logApiCall({ provider: 'Gemini', endpoint: '/analyze-characters', requestPayload, response, fullResponseText: jsonString, startTime, endTime: performance.now() });
             res.json(JSON.parse(jsonString));
         }
     } catch (error) {

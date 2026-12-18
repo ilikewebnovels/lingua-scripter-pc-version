@@ -6,13 +6,8 @@ import express from 'express';
 import selfsigned from 'selfsigned';
 
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-async function local(path, method = 'GET', value) {
-    const response = await fetch('http://127.0.0.1:3001/api/' + path, {
-        method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value),
-    });
-    if (!response.ok) throw Error('PC write failed');
-    return response.json();
-}
+let local;
+export function setLocal(dispatch) { local = dispatch; }
 async function snapshot(id) {
     const [projects, chapters, terms, people] = await Promise.all([
         local('projects'), local('chapters/project/' + id), local('glossaries/all'), local('characters/all'),

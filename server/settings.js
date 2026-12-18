@@ -43,7 +43,7 @@ const defaultSettings = {
 };
 
 // Get settings
-router.get('/', async (req, res) => {
+router.get('/', async (_, res) => {
     const settings = await readData(SETTINGS_FILE, defaultSettings);
     res.json({ ...defaultSettings, ...settings });
 });

@@ -1,105 +1,27 @@
-# Lingua Scripter by Subscribe
+# Lingua Scripter for Windows
 
-An AI-powered desktop application for translating novels, featuring project management, chapter organization, character tracking, and a customizable glossary to ensure consistent, high-quality translations. All your data is stored securely on your local machine.
+Manage novels, chapters, terminology and characters offline on Windows. AI translation requires a network connection and a provider account.
 
-<!-- Placeholder for a screenshot -->
-_A screenshot of the main application interface will be added here._
+## Windows x64
 
-## Table of Contents
+Launch `Windows/Lingua Scripter.exe` or the desktop shortcut. Keep the adjacent DLL and `runtime` folder. The Windows build uses Rust, WebView2 and SQLite. A bundled Node worker handles translation, exports and book operations over private pipes. No browser server or localhost port is required. Enabling Wi-Fi sync temporarily opens TCP 39471 for the selected book only. Protect the pairing code.
 
-- [Key Features](#key-features)
-- [Technology Stack](#technology-stack)
-- [Prerequisites](#prerequisites)
-- [Getting Started](#getting-started)
-  - [One-Click Launch (Recommended)](#one-click-launch-recommended)
-  - [Manual Setup](#manual-setup)
-- [Usage](#usage)
-- [Data & Privacy](#data--privacy)
-- [License](#license)
+The `Windows/use-project-library.local` marker selects the project's `data` folder. The portable ZIP omits this marker and all personal data. Extract to a writable folder; the portable app uses `data` beside its EXE. Keep this folder when updating. Open one copy per library.
 
-## Key Features
+On first launch the Rust worker imports legacy per-project JSON files into `data/lingua.sqlite3` in a transaction. It checks the imported values before commit. Old JSON files stay unchanged as a recovery snapshot. Older versions cannot see new changes. Close the app before copying the entire data folder for backup. Protect it: settings and legacy files may include API keys in plaintext. Covers remain separate image files. WebView preferences can reset when moving from the old web origin. Database rows preserve the original fields as JSON, with indexed project and chapter keys.
 
--   **🗂️ Project & Chapter Management**: Organize your work by projects, each with its own chapters and settings.
--   **📖 Custom Glossary**: Define translations for specific terms on a per-project basis to maintain narrative consistency (e.g., character names, locations, special terms).
--   **👥 Character Database & Highlighting**: Automatically detect characters from your text. Maintain a database with their original names, translated names, gender, and pronouns. Hover over names in the translation to see their details instantly.
--   **🔌 Expanded API Support**: Integrates with Google Gemini, DeepSeek, OpenRouter, and any OpenAI-compatible API, giving you a wide choice of models.
--   **🔄 Real-Time Streaming**: See translations appear as they are generated, providing a faster and more interactive experience.
--   **🎨 Customizable UI**: Personalize your workspace with multiple themes (Light, Dark, Blue) and adjustable font settings.
--   **💾 Local-First Data**: All your projects, chapters, and glossaries are saved directly to your computer in a `/data` folder. No cloud storage, no accounts needed.
--   **🔍 AI-Powered Glossary Tool**: Select text in your translation and automatically find the corresponding original phrase to add to your glossary.
--   **📄 PDF Export**: Export your translated chapters as a clean, printable PDF document.
+## Book sync
 
-## Technology Stack
+Use **Book sync · Android** to exchange `.lingua.json` files or pair with the separate Android reader over a private Wi-Fi network. Back up first and keep both clocks synchronized. Stop Wi-Fi sync to revoke the pairing code.
 
--   **Frontend**: React, TypeScript, Vite, Tailwind CSS
--   **Backend**: Node.js, Express
--   **AI Models**: Google Gemini API (`@google/genai`), DeepSeek API, OpenRouter, OpenAI-compatible APIs
+## Builds and tests
 
-## Prerequisites
+Use Windows x64, Node 24+, Rust stable with a compatible linker, and Microsoft WebView2. Use `npm ci` on a clean checkout only. This development machine keeps local build tools under `node_modules/.lingua-build`, which a clean install removes.
 
--   [Node.js](https://nodejs.org/) (version 18 or higher is recommended)
--   An API key for at least one of the supported services:
-    -   **Google Gemini API Key**: You can obtain one for free from [Google AI Studio](https://aistudio.google.com/app/apikey).
-    -   **DeepSeek API Key**: You can obtain one from the [DeepSeek Platform](https://platform.deepseek.com/).
-    -   **OpenRouter API Key**: You can obtain one from the [OpenRouter website](https://openrouter.ai/).
-    -   An **API Key and Endpoint URL** for your OpenAI-compatible service.
-
-## Getting Started
-
-### One-Click Launch (Recommended)
-
-This project includes scripts that handle the entire setup and launch process for you.
-
-#### For Windows Users
-
-1.  Find and double-click the `start.bat` file in the project folder.
-
-#### For macOS & Linux Users
-
-1.  **First-Time Setup (One Time Only)**:
-    - Open a terminal in the project folder.
-    - Run `chmod +x start.sh` to make the script executable.
-2.  **Running the App**:
-    - Double-click the `start.sh` file.
-
-The script will automatically install dependencies, start the necessary servers, and **open the application in your default web browser**.
-
-### Manual Setup
-
-For advanced users who prefer to run the servers manually:
-
-1.  **Install Dependencies**:
-    ```bash
-    npm install
-    ```
-2.  **Start the Backend Server**:
-    ```bash
-    npm start
-    ```
-    This will start the local API and data server on `http://localhost:3001`.
-3.  **Start the Frontend Server** (in a new terminal):
-    ```bash
-    npm run dev
-    ```
-    This will start the Vite development server, typically on `http://localhost:5173`.
-
-## Usage
-
-1.  **Configure API Key**: When you first launch the app, click the **Settings icon** (⚙️) in the top-right corner. Select your desired API provider, enter your key(s) in the appropriate fields, and click **Save Settings**.
-2.  **Create a Project**: In the sidebar, enter a name for your new project and click the add button.
-3.  **Start Translating**:
-    - Select your project.
-    - Paste your original text into the left panel.
-    - Click **Translate**.
-4.  **Save Your Work**: Give your chapter a title and click **Save Chapter**. It will appear in the chapter list for your project.
-
-## Data & Privacy
-
-This application is designed with privacy as a priority.
--   **All data** (projects, chapters, glossaries, character databases, settings) is stored in JSON files within a `data` folder in the application's root directory.
--   Your API keys are stored locally and are only sent directly to the respective AI providers via the local server proxy.
--   No data is ever uploaded to any third-party server besides the Google Gemini, DeepSeek, OpenRouter, or your specified OpenAI-compatible endpoint for the translation service.
+- `npm run desktop:build` builds the Windows EXE and ZIP and runs isolated worker tests.
+- `powershell -NoProfile -File desktop/smoke.ps1` opens an extracted copy, checks a sample migration and closes it.
+- `npm test` checks the temporary TLS sync session.
 
 ## License
 
-This project is licensed under the MIT License.
+MIT License.

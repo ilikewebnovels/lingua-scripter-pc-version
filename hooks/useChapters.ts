@@ -39,18 +39,6 @@ export const useChapters = () => {
     }
   }, []);
 
-  // Fetch all chapters (for backup restore)
-  const fetchAllChapters = useCallback(async () => {
-    try {
-      const response = await fetch(`${API_URL}/chapters`);
-      if (!response.ok) throw new Error('Failed to fetch chapters');
-      return await response.json();
-    } catch (error) {
-      console.error("Failed to load all chapters", error);
-      return [];
-    }
-  }, []);
-
   const addChapter = useCallback(async (chapterData: Omit<Chapter, 'id' | 'createdAt' | 'updatedAt' | 'chapterNumber'>): Promise<Chapter> => {
     const chapterToSend = {
       ...chapterData,
@@ -98,16 +86,6 @@ export const useChapters = () => {
     } catch (error) {
       console.error("Failed to delete chapter", error);
       throw error;
-    }
-  }, []);
-
-  const deleteChaptersByProjectId = useCallback(async (projectId: string) => {
-    try {
-      const response = await fetch(`${API_URL}/chapters/by-project/${projectId}`, { method: 'DELETE' });
-      if (!response.ok) throw new Error('Failed to delete chapters');
-      setChapters(prev => prev.filter(chapter => chapter.projectId !== projectId));
-    } catch (error) {
-      console.error("Failed to delete chapters for project", error);
     }
   }, []);
 
@@ -165,11 +143,9 @@ export const useChapters = () => {
     chapters,
     loadingProjectId,
     fetchChaptersByProject,
-    fetchAllChapters,
     addChapter,
     updateChapter,
     deleteChapter,
-    deleteChaptersByProjectId,
     addChaptersBatch
   };
 };

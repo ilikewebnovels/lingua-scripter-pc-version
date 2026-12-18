@@ -8,10 +8,8 @@ import { readData, writeData, PROJECTS_FILE, PROJECT_IMAGES_DIR } from './utils.
 
 const router = express.Router();
 
-// Async mutex over the single projects.json file. Concurrent PUTs (e.g.
-// rapid lastChapterId updates from chapter navigation) would otherwise
-// race on read → modify → write and let an older write clobber a newer
-// one on disk. All write paths chain through `withProjectsLock`.
+// Serialize project updates, including rapid last-chapter changes.
+/** @type {Promise<unknown>} */
 let projectsLock = Promise.resolve();
 const withProjectsLock = (fn) => {
     const next = projectsLock.then(fn, fn);
@@ -20,7 +18,7 @@ const withProjectsLock = (fn) => {
 };
 
 // Get all projects
-router.get('/', async (req, res) => res.json(await readData(PROJECTS_FILE, [])));
+router.get('/', async (_, res) => res.json(await readData(PROJECTS_FILE, [])));
 
 // Create a new project
 router.post('/', async (req, res) => {
@@ -53,9 +51,6 @@ router.post('/', async (req, res) => {
 router.put('/:id', async (req, res) => {
     const { profilePic, name, lastChapterId, lastChapterTitle } = req.body;
 
-    // Profile-picture file write is independent of projects.json and is fine
-    // to do outside the lock. We only record the resulting URL so the in-lock
-    // read/modify/write knows what to persist.
     let profilePicUrl;
     if (profilePic && profilePic.startsWith('data:image/png;base64,')) {
         try {
@@ -101,33 +96,6 @@ router.put('/:id', async (req, res) => {
         console.error("Failed to update project:", error);
         res.status(500).json({ error: "Failed to update project" });
     }
-});
-
-// Delete a project
-router.delete('/:id', async (req, res) => {
-    const removed = await withProjectsLock(async () => {
-        let projects = await readData(PROJECTS_FILE, []);
-        const projectToDelete = projects.find(p => p.id === req.params.id);
-        if (!projectToDelete) return null;
-
-        if (projectToDelete.profilePic) {
-            try {
-                const fileName = path.basename(projectToDelete.profilePic);
-                const fullPath = path.join(PROJECT_IMAGES_DIR, fileName);
-                await fs.unlink(fullPath);
-            } catch (error) {
-                if (error.code !== 'ENOENT') {
-                    console.error("Failed to delete project profile picture:", error);
-                }
-            }
-        }
-
-        projects = projects.filter(p => p.id !== req.params.id);
-        await writeData(PROJECTS_FILE, projects);
-        return projectToDelete;
-    });
-
-    res.status(204).send();
 });
 
 export default router;

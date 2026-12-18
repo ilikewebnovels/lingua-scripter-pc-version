@@ -82,18 +82,6 @@ export function getTokensFromMetrics(metrics: TextMetrics, model: TokenizerModel
 }
 
 /**
- * Estimate token count for a given text
- * This is an approximation - actual token counts vary by model
- * 
- * NOTE: For frequently changing tokenizer selection, use computeTextMetrics + getTokensFromMetrics
- */
-export function estimateTokenCount(text: string, model: TokenizerModel = 'general'): number {
-  if (!text) return 0;
-  const metrics = computeTextMetrics(text);
-  return getTokensFromMetrics(metrics, model);
-}
-
-/**
  * Get word count
  */
 export function getWordCount(text: string): number {
@@ -119,14 +107,6 @@ export function getWordCount(text: string): number {
 export function getCharCount(text: string): number {
   if (!text) return 0;
   return text.replace(/\s/g, '').length;
-}
-
-/**
- * Get character count (including whitespace)
- */
-export function getCharCountWithSpaces(text: string): number {
-  if (!text) return 0;
-  return text.length;
 }
 
 /**

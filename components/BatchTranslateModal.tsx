@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Chapter, Character, GlossaryEntry, Settings, BatchChapterStatus } from '../types';
 import { filterEntriesForChapters } from '../hooks/useBatchTranslator';
 import { buildBoundaryRegex } from '../utils/regexBoundary';

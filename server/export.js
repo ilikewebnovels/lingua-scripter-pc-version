@@ -96,7 +96,6 @@ router.post('/export-epub', async (req, res) => {
         let coverSpineRef = '';
         let coverNavLi = '';
         let coverMeta = '';
-        let coverImageProps = '';
         if (coverImage && typeof coverImage === 'string' && coverImage.startsWith('/project_images/')) {
             try {
                 const fileName = path.basename(coverImage);
@@ -118,7 +117,6 @@ router.post('/export-epub', async (req, res) => {
                 coverSpineRef = `\n    <itemref idref="cover" linear="yes"/>`;
                 coverNavLi = `\n      <li><a href="cover.xhtml">Cover</a></li>`;
                 coverMeta = `\n    <meta name="cover" content="cover-image"/>`;
-                coverImageProps = '';
             } catch (err) {
                 console.warn('[export-epub] Cover image not found, skipping:', err.message);
             }
