@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import https from 'node:https';
+import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -30,6 +32,7 @@ try {
     }
   }
   assert.deepEqual((await api('projects')).json(), []);
+  assert.equal((await api('projects','POST',{id:'book',name:'Sample',createdAt:1,updatedAt:1})).status,201);
   const rows = ['one','two'].map(id=>({id,projectId:'book',title:id,createdAt:1,updatedAt:2,originalText:'漢字',translatedText:''}));
   assert.equal((await api('chapters/batch','POST',{chapters:rows})).status,201);
   assert.equal((await api('chapters/one','PUT',{projectId:'book',translatedText:'Hello'})).status,200);
@@ -42,6 +45,38 @@ try {
   for (const table of ['characters','glossaries']) {
     assert.equal((await api(table+'/book','PUT',[{name:'example'}])).status,200);
     assert.deepEqual(await (await api(table+'/all')).json(),{book:[{name:'example'}]});
+  }
+  // Opt in because this opens the real temporary LAN listener on port 39471.
+  if (process.argv.includes('--wireless')) {
+    const start = await api('wireless/start','POST',{id:'book'});
+    assert.equal(start.status,200);
+    const [host,pin,token] = start.json().pair.split('/');
+    function exchange(data) {
+      return new Promise((resolve,reject)=>{
+        const req = https.request({host,port:39471,path:'/book',method:'POST',agent:false,
+          rejectUnauthorized:false,headers:{authorization:'Bearer '+token,'content-type':'application/json'}},res=>{
+          let body='';
+          res.setEncoding('utf8').on('data',chunk=>body+=chunk).on('end',()=>resolve({status:res.statusCode,body}));
+        });
+        req.on('error',reject).on('socket',socket=>socket.once('secureConnect',()=>{
+          const fingerprint=createHash('sha256').update(socket.getPeerCertificate().raw).digest('base64url');
+          if (fingerprint!==pin) return req.destroy(Error('Wrong pairing certificate'));
+          req.end(JSON.stringify(data));
+        }));
+      });
+    }
+    const download=await exchange({});
+    assert.equal(download.status,200);
+    const {revision,book}=JSON.parse(download.body);
+    const upload=JSON.parse(book);
+    assert.equal(upload.chapters[0].translatedText,'Hello');
+    upload.project.lastChapterId='two';
+    upload.chapters[1].translatedText='World';
+    upload.chapters[1].updatedAt=Date.now();
+    assert.equal((await exchange({revision,upload})).status,200);
+    assert.equal((await exchange({revision,upload})).status,409);
+    assert.equal((await api('wireless/stop','POST',{})).status,200);
+    assert.equal((await api('chapters/project/book')).json()[1].translatedText,'World');
   }
 } finally {
   child.stdin.end();

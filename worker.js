@@ -15,6 +15,13 @@ import backup from './server/backup.js';
 import epub from './server/export.js';
 
 const app = express();
+// light-my-request replaces the parent of each Express base prototype.
+// Give it private copies so real HTTPS requests keep Node's socket methods.
+for (const target of [app.request, app.response]) {
+    const base = Object.getPrototypeOf(target);
+    const copy = Object.create(Object.getPrototypeOf(base), Object.getOwnPropertyDescriptors(base));
+    Object.setPrototypeOf(target, copy);
+}
 app.use('/api/restore-full-backup', express.json({limit:'300mb'}));
 app.use(express.json({limit:'50mb'}));
 let tail = Promise.resolve();
