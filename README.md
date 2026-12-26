@@ -4,6 +4,10 @@ Manage novels, chapters, terminology and characters offline on Windows. AI trans
 
 ## Windows x64
 
+[Download the portable ZIP](https://github.com/ilikewebnovels/lingua-scripter-pc-version/releases/latest/download/Lingua-Scripter-Windows-x64.zip). Starting with 1.2.0 the app checks this repository's latest stable release at startup and every six hours. Click the version under the app title to retry. A newer ZIP downloads automatically and is checked against GitHub's SHA-256 digest. After the ready message, close the app normally and give it a few seconds before reopening. Only the EXE, loader DLL and runtime folder are replaced. Keep the installation folder writable. If replacement fails, check `update-failed.log` and keep any `.lingua-update-*` backup directory.
+
+To publish a Windows update, bump the npm and Cargo versions and lockfiles, then push a matching `vX.Y.Z` tag. GitHub Actions tests and packages the tagged source and publishes `Lingua-Scripter-Windows-x64.zip`.
+
 Launch `Windows/Lingua Scripter.exe` or the desktop shortcut. Keep the adjacent DLL and `runtime` folder. The Windows build uses Rust, WebView2 and SQLite. A bundled Node worker handles translation, exports and book operations over private pipes. No browser server or localhost port is required. Enabling Wi-Fi sync temporarily opens TCP 39471 for the selected book only. Protect the pairing code.
 
 The `Windows/use-project-library.local` marker selects the project's `data` folder. The portable ZIP omits this marker and all personal data. Extract to a writable folder; the portable app uses `data` beside its EXE. Keep this folder when updating. Open one copy per library.

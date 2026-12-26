@@ -27,6 +27,7 @@ await build({ entryPoints: ['worker.js'], outfile: `${runtime}/worker.cjs`, bund
   define: { 'import.meta.url': 'bundleUrl' },
   banner: { js: 'const bundleUrl = require("url").pathToFileURL(__filename).href;' },
 });
+await build({ entryPoints:['desktop/installer-entry.js'], outfile:`${runtime}/install.cjs`, bundle:true, platform:'node', target:'node24', format:'cjs' });
 run(['desktop/test-service.mjs', runtime]);
 if (!process.argv.includes('--service-only')) {
   copyFileSync('desktop/target/release/lingua-scripter.exe', resolve(output, exe));
@@ -35,6 +36,6 @@ if (!process.argv.includes('--service-only')) {
   copyFileSync(loader, resolve(output, 'WebView2Loader.dll'));
   if (!portable) writeFileSync('Windows/use-project-library.local', 'Use the library in ../data\n');
   // Only archive explicitly named build outputs. Never include local state or the library marker.
-  const files = [exe, 'WebView2Loader.dll', 'runtime/node.exe', 'runtime/library.exe', 'runtime/worker.cjs', 'runtime/Node-LICENSE.txt', 'runtime/dist'];
+  const files = [exe, 'WebView2Loader.dll', 'runtime/node.exe', 'runtime/library.exe', 'runtime/worker.cjs', 'runtime/install.cjs', 'runtime/Node-LICENSE.txt', 'runtime/dist'];
   execFileSync('tar.exe', ['-a', '-cf', resolve('Lingua-Scripter-Windows-x64.zip'), '-C', output, ...files]);
 }

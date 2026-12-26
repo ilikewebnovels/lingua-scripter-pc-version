@@ -1,0 +1,28 @@
+name: Windows release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Validate release tag
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -ne "refs/tags/v$((Get-Content package.json -Raw | ConvertFrom-Json).version)") { throw 'Tag must match package.json' }
+      - run: rustup default stable
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+      - run: npm run desktop:build
+      - name: Publish portable ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$env:GITHUB_REF_NAME" Lingua-Scripter-Windows-x64.zip --verify-tag --title "Lingua Scripter for Windows $env:GITHUB_REF_NAME" --generate-notes

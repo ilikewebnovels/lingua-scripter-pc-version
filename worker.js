@@ -1,5 +1,6 @@
 // Private app worker. Requests arrive exclusively on the Rust parent's stdin pipe.
 import express from 'express';
+import { checkUpdate, installOnExit } from './desktop/update.js';
 import inject from 'light-my-request';
 import { createInterface } from 'node:readline';
 import { DATA_DIR, PROJECT_IMAGES_DIR, ensureDir } from './server/utils.js';
@@ -42,6 +43,7 @@ app.use('/api/settings', settings);
 app.use('/api/presets', presets);
 app.use('/api/translation-memory', memory);
 app.use('/api/wireless', wireless);
+app.post('/api/update', checkUpdate);
 app.use('/api', ai, backup, epub);
 
 async function start() {
@@ -76,7 +78,7 @@ async function start() {
     });
     input.once('close',()=>{
         setTimeout(()=>process.exit(1),8000).unref();
-        tail.then(()=>process.exit(0));
+        tail.then(()=>{ installOnExit(); process.exit(0); });
     });
     process.stdout.write('LINGUA_READY\n');
 }

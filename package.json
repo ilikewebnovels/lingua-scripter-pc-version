@@ -1,13 +1,13 @@
 {
   "name": "lingua-scripter-pc",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Windows novel translation app with a Rust host, SQLite storage and optional book sync.",
   "type": "module",
   "scripts": {
     "start": "\"Windows\\Lingua Scripter.exe\"",
     "build": "vite build",
     "desktop:build": "npm run build && node desktop/build.mjs",
-    "test": "node --test tests/wireless.test.js"
+    "test": "node --test tests/wireless.test.js tests/update.test.js"
   },
   "dependencies": {
     "@google/genai": "^1.15.0",

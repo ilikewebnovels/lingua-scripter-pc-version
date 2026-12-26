@@ -41,6 +41,7 @@ import {
 } from './components/icons';
 
 // Lazy load heavy modals for faster initial load
+import Updates from './components/Updates';
 const SettingsModal = React.lazy(() => import('./components/SettingsModal'));
 const ExportModal = React.lazy(() => import('./components/ExportModal'));
 
@@ -1021,7 +1022,7 @@ export default function App() {
                     Donate
                   </a>
                 </h1>
-                <p className="text-xs text-[var(--text-secondary)]">AI-Powered Novel Translation</p>
+                <Updates />
               </div>
             </div>
           </div>
