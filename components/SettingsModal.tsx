@@ -440,7 +440,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, currentS
 
                 <Section title="Glossary Adding" icon={<svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-[var(--accent-primary)]" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M4 3a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V5a2 2 0 00-2-2H4zm1 3a1 1 0 000 2h6a1 1 0 100-2H5zm0 3a1 1 0 000 2h10a1 1 0 100-2H5zm0 3a1 1 0 100 2h4a1 1 0 100-2H5z" clipRule="evenodd" /></svg>} defaultOpen={false}>
                   <ToggleSwitch id="autoGlossary" label="Auto Glossary" checked={settings.autoGlossary}
-                    hint="Scan all selected chapters before translation. Save special terms, exclude character names and keep existing translations. Adds one AI request per chapter."
+                    hint="Automatically add new special terms appearing at least 3 times in the chapter or selected batch. Skips saved terms and character names. Adds one AI request per chapter before translation."
                     onChange={v => handleSettingChange('autoGlossary', v)} />
                   <ToggleSwitch
                     id="isGlossaryModelEnabled"
