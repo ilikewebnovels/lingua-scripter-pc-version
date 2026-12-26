@@ -31,11 +31,12 @@ try {
     }
     Get-Content "$dir\startup.log" -ErrorAction SilentlyContinue
 }
-for ($attempt=0; $attempt -lt 20; $attempt++) {
-    try { Remove-Item -LiteralPath $dir -Recurse -Force; break }
-    catch [System.IO.IOException] {
-        if ($attempt -eq 19) { throw }
-        Start-Sleep -Milliseconds 250
+ # WebView2 can keep its profile locked briefly after the host exits.
+for ($attempt=0; $attempt -lt 30; $attempt++) {
+    try { [System.IO.Directory]::Delete($dir, $true); break }
+    catch {
+        if ($attempt -eq 29) { throw }
+        Start-Sleep -Milliseconds 500
     }
 }
 Write-Output 'Desktop launch and shutdown passed.'
