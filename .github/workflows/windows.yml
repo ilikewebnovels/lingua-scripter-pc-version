@@ -22,7 +22,19 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm test
       - run: npm run desktop:build
-      - name: Publish portable ZIP
+      - name: Build Windows installer
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) {
+            choco install innosetup --version=6.4.3 -y --no-progress
+            if ($LASTEXITCODE) { throw 'Inno Setup installation failed' }
+          }
+          & $compiler "/DAppVersion=$($env:GITHUB_REF_NAME.Substring(1))" desktop/setup.iss
+      - name: Test installation, upgrade and uninstall
+        run: ./desktop/test-setup.ps1
+      - name: Publish Windows installer and updater asset
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$env:GITHUB_REF_NAME" Lingua-Scripter-Windows-x64.zip --verify-tag --title "Lingua Scripter for Windows $env:GITHUB_REF_NAME" --generate-notes
+        run: |
+          $notes = "[**Download Windows Setup (.exe)**](https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:GITHUB_REF_NAME/Lingua-Scripter-Setup-x64.exe) — run the installer and launch Lingua Scripter from the Start menu. No extraction required. If upgrading a portable copy, close it and choose the folder containing its EXE. The ZIP is used by automatic updates."
+          gh release create "$env:GITHUB_REF_NAME" Lingua-Scripter-Setup-x64.exe Lingua-Scripter-Windows-x64.zip --verify-tag --title "Lingua Scripter for Windows $env:GITHUB_REF_NAME" --notes $notes

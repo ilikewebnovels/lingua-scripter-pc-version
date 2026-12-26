@@ -1,6 +1,6 @@
 {
   "name": "lingua-scripter-pc",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Windows novel translation app with a Rust host, SQLite storage and optional book sync.",
   "type": "module",
   "scripts": {
