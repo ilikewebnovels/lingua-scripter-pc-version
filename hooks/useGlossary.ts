@@ -104,5 +104,19 @@ export const useGlossary = () => {
     });
   }, []);
 
-  return { glossaries, addTerm, removeTerm, updateTerm };
+  const appendScanned = useCallback(async (project: string, expected: GlossaryEntry[], additions: GlossaryEntry[]) => {
+    const changed = () => JSON.stringify(prevGlossariesRef.current[project] || []) !== JSON.stringify(expected);
+    const retry = Error('Glossary changed during the scan. Reopen the book and retry.');
+    if (changed() || timeoutsRef.current[project]) throw retry;
+    const response = await fetch(`/api/glossaries/${project}/append`, {method:'POST',
+      headers:{'Content-Type':'application/json'}, body:JSON.stringify({expected, additions})});
+    if (response.status === 409) throw retry;
+    if (!response.ok) throw Error('Cannot save Auto Glossary terms.');
+    const entries: GlossaryEntry[] = await response.json();
+    if (changed()) throw retry;
+    prevGlossariesRef.current = {...prevGlossariesRef.current, [project]:entries};
+    setGlossaries(prev => ({...prev,[project]:entries}));
+    return entries;
+  }, []);
+  return { glossaries, addTerm, removeTerm, updateTerm, appendScanned };
 };

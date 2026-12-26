@@ -46,6 +46,13 @@ try {
     assert.equal((await api(table+'/book','PUT',[{name:'example'}])).status,200);
     assert.deepEqual(await (await api(table+'/all')).json(),{book:[{name:'example'}]});
   }
+  const term = {original:'玄山',translation:'Mystic Mountain'};
+  const append = () => api('glossaries/book/append','POST',{expected:[{name:'example'}],additions:[term]});
+  assert.equal((await append()).status,200);
+  assert.equal((await append()).status,409);
+  assert.deepEqual((await api('glossaries/all')).json().book,[{name:'example'},term]);
+  const missing = await api('auto-glossary','POST',{isGlossaryModelEnabled:true,glossaryProvider:'deepseek',glossaryModel:'test',prompt:'test'});
+  assert.match(missing.json().error,/DeepSeek API Key is missing/);
   // Opt in because this opens the real temporary LAN listener on port 39471.
   if (process.argv.includes('--wireless')) {
     const start = await api('wireless/start','POST',{id:'book'});

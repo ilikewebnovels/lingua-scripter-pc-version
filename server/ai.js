@@ -756,6 +756,40 @@ router.post('/translate-stream', async (req, res) => {
     }
 });
 
+router.post('/auto-glossary', async (req, res) => {
+    const s = req.body;
+    const config = s.isGlossaryModelEnabled ? {
+        provider:s.glossaryProvider, model:s.glossaryModel, apiKey:s.glossaryApiKey,
+        deepseekApiKey:s.glossaryDeepseekApiKey, openRouterApiKey:s.glossaryOpenRouterApiKey,
+        openaiApiKey:s.glossaryOpenaiApiKey, openaiEndpoint:s.glossaryOpenaiEndpoint,
+        openRouterModelProviders:s.glossaryOpenRouterModelProviders,
+    } : s;
+    const {provider, model, apiKey} = config;
+    const {signal} = linkClientAbort(res);
+    try {
+        if (!model?.trim()) throw Error('Choose a glossary model.');
+        if (provider === 'gemini') {
+            if (!apiKey) throw Error('Enter the Gemini key.');
+            const ai = new GoogleGenAI({apiKey});
+            const result = await ai.models.generateContent({model, contents:s.prompt,
+                config:{responseMimeType:'application/json', abortSignal:signal}});
+            if (result.candidates?.[0]?.finishReason !== 'STOP') throw Error('Incomplete Gemini response.');
+            return res.json({answer:result.text});
+        }
+        const cfg = resolveOpenAILikeProvider(provider,config);
+        if (!cfg.ok) throw Error(cfg.error);
+        const payload = {model, messages:[{role:'user',content:s.prompt}]};
+        if (provider === 'openrouter' && config.openRouterModelProviders?.trim()) {
+            payload.provider = {order:config.openRouterModelProviders.split(',').map(x=>x.trim()).filter(Boolean)};
+        }
+        const response = await fetch(cfg.apiUrl,{method:'POST',headers:cfg.headers,body:JSON.stringify(payload),signal,redirect:'error'});
+        if (!response.ok) throw Error(`Provider returned ${response.status}. Check the model, key and quota.`);
+        const choice = (await response.json()).choices?.[0];
+        if (choice?.finish_reason !== 'stop') throw Error('Incomplete model response.');
+        res.json({answer:choice.message.content});
+    } catch (e) { res.status(502).json({error:`Auto Glossary: ${e.message}`}); }
+});
+
 // Find phrases (for glossary)
 router.post('/find-phrases', async (req, res) => {
     const {

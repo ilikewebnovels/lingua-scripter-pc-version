@@ -10,6 +10,7 @@ import ConnectionStatus, { ConnectionStatusType } from './components/ConnectionS
 import ActiveContextInfo from './components/ActiveContextInfo';
 import BatchTranslationIndicator from './components/BatchTranslationIndicator';
 import { useGlossary } from './hooks/useGlossary';
+import { scanGlossary } from './utils/autoGlossary';
 import { useCharactersDB } from './hooks/useCharactersDB';
 import { useSettings } from './hooks/useSettings';
 import { useProjects } from './hooks/useProjects';
@@ -55,7 +56,8 @@ const GlossaryRetranslateModal = React.lazy(() => import('./components/GlossaryR
 import type { ProjectBackup } from './components/BackupRestoreModal';
 
 export default function App() {
-  const { glossaries, addTerm, removeTerm, updateTerm } = useGlossary();
+  const { glossaries, addTerm, removeTerm, updateTerm, appendScanned } = useGlossary();
+  const [scanStatus, setScanStatus] = useState('');
   const { characterDBs, addCharacters, removeCharacter, updateCharacter } = useCharactersDB();
   const { settings, saveSettings } = useSettings();
   const { projects, addProject, updateProject } = useProjects();
@@ -411,6 +413,23 @@ export default function App() {
 
   const canUseApi = !settings.isConnectButtonEnabled || connectionStatus === 'connected';
 
+  const prepareGlossary = useCallback(async (project: string, texts: string[], signal: AbortSignal) => {
+    if (activeProjectId !== project) throw Error('Select the book again.');
+    try {
+      const additions = await scanGlossary(texts, settings.targetLanguage, activeGlossary, activeCharacterDB.map(c=>c.name),
+        async (prompt,i) => {
+          setScanStatus(`Auto Glossary · Scanning ${i+1} of ${texts.length}`);
+          const response = await fetch('/api/auto-glossary',{method:'POST',signal,
+            headers:{'Content-Type':'application/json'},body:JSON.stringify({...settings,prompt})});
+          const data = await response.json();
+          if (!response.ok || !data.answer) throw Error(data.error || 'Auto Glossary: empty response.');
+          return data.answer;
+        },signal);
+      signal.throwIfAborted();
+      return await appendScanned(project,activeGlossary,additions);
+    } finally { setScanStatus(''); }
+  },[activeProjectId, settings, activeGlossary, activeCharacterDB, appendScanned]);
+
   const handleTranslate = useCallback(async (isRegeneration = false, skipCache = false) => {
     if (!inputText.trim() || !canUseApi || !activeProjectId) return;
 
@@ -456,17 +475,16 @@ export default function App() {
     const capturedChapterTitle = chapterTitle;
     const capturedInputText = inputText;
 
-    const commonArgs = [
-      inputText,
-      activeGlossaryTerms,
-      activeCharacters,
-      settings
-    ] as const;
+    const requestSignal = translationAbortController.current.signal;
 
     let finalTranslation = '';
     let hadError = false;
 
     try {
+      const terms = settings.autoGlossary ? (await prepareGlossary(capturedProjectId,[inputText],requestSignal))
+        .filter(t => buildBoundaryRegex(t.original,settings.sourceLanguage)?.test(inputText)) : activeGlossaryTerms;
+      requestSignal.throwIfAborted();
+      const commonArgs = [inputText, terms, activeCharacters, settings] as const;
       if (settings.isStreamingEnabled) {
         const signal = translationAbortController.current?.signal;
         const stream = translateTextStream(...commonArgs, signal);
@@ -554,7 +572,7 @@ export default function App() {
     } finally {
       setIsLoading(false);
     }
-  }, [inputText, activeGlossaryTerms, activeCharacters, settings, canUseApi, activeProjectId, addCharacters, chapterTitle, activeChapterId, updateChapter, addChapter, findTranslation, addTranslation]);
+  }, [inputText, activeGlossaryTerms, activeCharacters, settings, canUseApi, activeProjectId, addCharacters, chapterTitle, activeChapterId, updateChapter, addChapter, findTranslation, addTranslation, prepareGlossary]);
 
   // Handle using cached translation
   const handleUseCachedTranslation = useCallback(() => {
@@ -839,6 +857,7 @@ export default function App() {
   const batchTranslator = useBatchTranslator({
     settings,
     glossary: activeGlossary,
+    prepareGlossary,
     characterDB: activeCharacterDB,
     onUpdateChapter: updateChapter,
     onAddCharacters: handleAddCharacters,
@@ -1049,6 +1068,7 @@ export default function App() {
         </header>
 
         {/* Batch Translation Indicator - shows when translation is running in background */}
+        {scanStatus && <div role="status" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[200] rounded-lg bg-slate-900 text-white px-4 py-2">{scanStatus}</div>}
         {isBatchTranslating && (
           <BatchTranslationIndicator
             current={batchProgress.current}

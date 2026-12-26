@@ -4,6 +4,8 @@ Manage novels, chapters, terminology and characters offline on Windows. AI trans
 
 ## Windows x64
 
+**Auto Glossary** (1.3.0): In Settings, expand Glossary Adding and enable Auto Glossary. It uses the translation model unless you configure a separate glossary model and key. Each selected chapter and its matching glossary terms go to the scan provider in one extra paid request before translation starts. Scans cover places, organizations, techniques, abilities, items, artifacts, titles, ranks and other special terms. Character detection is independent. Saved translations stay locked. Choose a translation or skip conflicting new terms. Cancel or a failed scan leaves the glossary unchanged. Accepted terms are saved with the book before translation and included in book sync.
+
 [**Download Windows Setup (.exe)**](https://github.com/ilikewebnovels/lingua-scripter-pc-version/releases/latest/download/Lingua-Scripter-Setup-x64.exe)
 
 Run the installer, then open Lingua Scripter from the Start menu or desktop. Setup installs the runtime automatically for your Windows account. No extraction or separate Node installation is required.

@@ -439,10 +439,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, currentS
                 </Section>
 
                 <Section title="Glossary Adding" icon={<svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-[var(--accent-primary)]" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M4 3a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V5a2 2 0 00-2-2H4zm1 3a1 1 0 000 2h6a1 1 0 100-2H5zm0 3a1 1 0 000 2h10a1 1 0 100-2H5zm0 3a1 1 0 100 2h4a1 1 0 100-2H5z" clipRule="evenodd" /></svg>} defaultOpen={false}>
+                  <ToggleSwitch id="autoGlossary" label="Auto Glossary" checked={settings.autoGlossary}
+                    hint="Scan all selected chapters before translation. Save special terms, exclude character names and keep existing translations. Adds one AI request per chapter."
+                    onChange={v => handleSettingChange('autoGlossary', v)} />
                   <ToggleSwitch
                     id="isGlossaryModelEnabled"
                     label="Use Separate Glossary Model"
-                    hint="When enabled, AI glossary quick-add uses this provider and model instead of the translation model."
+                    hint="Use this provider and model for Auto Glossary and quick-add. Enter its own key for automatic scans."
                     checked={settings.isGlossaryModelEnabled}
                     onChange={(v) => handleSettingChange('isGlossaryModelEnabled', v)}
                   />

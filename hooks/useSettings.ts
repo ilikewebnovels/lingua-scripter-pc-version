@@ -15,6 +15,7 @@ const DEFAULT_SETTINGS: Settings = {
   openRouterModelProviders: '',
   model: 'gemini-2.5-flash',
   isGlossaryModelEnabled: false,
+  autoGlossary: false,
   glossaryProvider: 'gemini',
   glossaryModel: 'gemini-2.5-flash',
   glossaryApiKey: '',

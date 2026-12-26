@@ -15,6 +15,7 @@ export interface Settings {
   openRouterModelProviders: string; // Comma-separated list
   model: string;
   isGlossaryModelEnabled: boolean;
+  autoGlossary: boolean;
   glossaryProvider: AiProvider;
   glossaryModel: string;
   glossaryApiKey: string;

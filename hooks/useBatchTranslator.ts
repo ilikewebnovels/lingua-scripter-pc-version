@@ -65,6 +65,7 @@ export interface BatchResultPayload {
 export interface UseBatchTranslatorOptions {
     settings: Settings;
     glossary: GlossaryEntry[];
+    prepareGlossary: (project:string, texts:string[], signal:AbortSignal) => Promise<GlossaryEntry[]>;
     characterDB: Character[];
     onUpdateChapter: (projectId: string, id: string, updates: Pick<Chapter, 'translatedText'>) => Promise<void>;
     onAddCharacters: (characters: Omit<Character, 'id'>[]) => void;
@@ -86,6 +87,7 @@ export interface UseBatchTranslatorReturn {
 export const useBatchTranslator = ({
     settings,
     glossary,
+    prepareGlossary,
     characterDB,
     onUpdateChapter,
     onAddCharacters,
@@ -143,16 +145,14 @@ export const useBatchTranslator = ({
             originalText: ch.originalText,
         }));
 
-        const { filteredGlossary, filteredCharacters } = filterEntriesForChapters(
-            chaptersToTranslate,
-            glossary,
-            characterDB,
-            settings.sourceLanguage,
-        );
-
         let resultPayload: BatchResultPayload | null = null;
 
         try {
+            const signal = abortControllerRef.current.signal;
+            const terms = settings.autoGlossary ? await prepareGlossary(projectId, chapters.map(c=>c.originalText),signal) : glossary;
+            signal.throwIfAborted();
+            const { filteredGlossary, filteredCharacters } = filterEntriesForChapters(
+                chaptersToTranslate,terms,characterDB,settings.sourceLanguage);
             if (settings.isStreamingEnabled) {
                 let translatedCount = 0;
                 let currentChapterStreamingText = '';
@@ -261,7 +261,7 @@ export const useBatchTranslator = ({
         onBatchComplete();
         setIsRunning(false);
         return resultPayload;
-    }, [settings, glossary, characterDB, onUpdateChapter, onAddCharacters, onBatchStart, onBatchProgress, onBatchComplete]);
+    }, [settings, glossary, prepareGlossary, characterDB, onUpdateChapter, onAddCharacters, onBatchStart, onBatchProgress, onBatchComplete]);
 
     const runNextBatch = useCallback(async (allChapters: Chapter[]): Promise<BatchResultPayload | null> => {
         const sorted = [...allChapters].sort((a, b) => (a.chapterNumber || 0) - (b.chapterNumber || 0));
