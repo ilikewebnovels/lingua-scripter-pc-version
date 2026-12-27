@@ -78,6 +78,7 @@ router.put('/:id', async (req, res) => {
                 project.updatedAt = Date.now();
             }
             if (lastChapterId !== undefined) {
+                if (project.lastChapterId !== lastChapterId) project.readAt=Date.now();
                 project.lastChapterId = lastChapterId;
                 project.lastChapterTitle = lastChapterTitle || 'Untitled Chapter';
             }

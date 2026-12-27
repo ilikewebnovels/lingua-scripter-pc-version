@@ -1,4 +1,5 @@
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
+import { decode } from '../utils/bookSync';
 import { Project, Chapter, GlossaryEntry, Character } from '../types';
 
 interface BackupRestoreModalProps {
@@ -61,17 +62,17 @@ const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
   const [success, setSuccess] = useState<string | null>(null);
   const [restorePreview, setRestorePreview] = useState<ProjectBackup | FullBackup | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [allChapters, setAllChapters] = useState<Chapter[]>([]);
-
-  // Fetch all chapters when modal opens (for full backup)
-  useEffect(() => {
-    if (isOpen) {
-      fetch('/api/chapters')
-        .then(res => res.json())
-        .then(data => setAllChapters(data))
-        .catch(err => console.error('Failed to fetch all chapters:', err));
-    }
-  }, [isOpen]);
+  const [files,setFiles]=useState<string[]>([]);
+  async function recovery(action:string,id?:string){
+    if(id&&!confirm('Replace the library from this snapshot? A safety copy will be created first.'))return;
+    setIsProcessing(true);setError(null);
+    try{
+      const r=await fetch('/api/library/'+action,{method:action==='files'?'GET':'POST',headers:{'Content-Type':'application/json'},body:id?JSON.stringify({id}):undefined});
+      if(!r.ok)throw Error('Recovery failed. Check disk space and snapshot integrity.');
+      const data=await r.json();
+      if(id)location.reload();else if(action==='files'){setFiles(data);setSuccess(data.length?'Select a snapshot':'No snapshots yet.');}else setSuccess('Saved '+data.path);
+    }catch(e){setError(String(e));}finally{setIsProcessing(false);}
+  }
 
   const selectedProject = projects.find(p => p.id === selectedProjectId);
 
@@ -82,35 +83,12 @@ const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     onClose();
   }, [onClose]);
 
-  const generateProjectBackup = useCallback((): ProjectBackup | null => {
-    if (!selectedProject) return null;
-
-    const projectChapters = chapters.filter(c => c.projectId === selectedProject.id);
-    const projectGlossary = glossaries[selectedProject.id] || [];
-    const projectCharacters = characterDBs[selectedProject.id] || [];
-
-    return {
-      version: '1.0',
-      exportedAt: Date.now(),
-      project: selectedProject,
-      chapters: projectChapters,
-      glossary: projectGlossary,
-      characters: projectCharacters,
-    };
-  }, [selectedProject, chapters, glossaries, characterDBs]);
-
-  const generateFullBackup = useCallback((): FullBackup => {
-    return {
-      version: '1.0',
-      exportedAt: Date.now(),
-      projects,
-      chapters: allChapters,
-      glossaries,
-      characterDBs,
-    };
-  }, [projects, allChapters, glossaries, characterDBs]);
-
-  const handleExportBackup = useCallback(() => {
+  const handleExportBackup = useCallback(async () => {
+    setIsProcessing(true);
+    try {
+    const response=await fetch('/api/library/export',{method:'POST'});
+    if(!response.ok)throw Error('Unable to read the library.');
+    const full:FullBackup=await response.json();
     setError(null);
     setSuccess(null);
 
@@ -122,10 +100,12 @@ const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
         setError('Please select a project to backup.');
         return;
       }
-      backupData = generateProjectBackup();
+      const project=full.projects.find(p=>p.id===selectedProject.id);
+      if(!project)throw Error('Project unavailable.');
+      backupData={version:'1.0',exportedAt:full.exportedAt,project,chapters:full.chapters.filter(c=>c.projectId===project.id),glossary:full.glossaries[project.id]||[],characters:full.characterDBs[project.id]||[]};
       fileName = `${selectedProject.name.replace(/[^a-zA-Z0-9-_]/g, '_')}_backup_${new Date().toISOString().split('T')[0]}.json`;
     } else {
-      backupData = generateFullBackup();
+      backupData = Object.assign(full,{emptyVerified:!full.chapters.length});
       fileName = `lingua_scripter_full_backup_${new Date().toISOString().split('T')[0]}.json`;
     }
 
@@ -143,10 +123,11 @@ const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
 
     setSuccess(`Backup exported successfully: ${fileName}`);
-  }, [backupType, selectedProject, generateProjectBackup, generateFullBackup]);
+    }catch(e){setError(String(e));}finally{setIsProcessing(false);}
+  }, [backupType, selectedProject]);
 
   const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -159,7 +140,12 @@ const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     const reader = new FileReader();
     reader.onload = (event) => {
       try {
-        const data = JSON.parse(event.target?.result as string);
+        let data = JSON.parse(event.target?.result as string);
+        if(data.format==='lingua-library-1'){
+          const books=data.books.map((b:unknown)=>decode(JSON.stringify(b))) as ReturnType<typeof decode>[];
+          data={version:'1.0',exportedAt:Date.now(),projects:books.map(b=>b.project),chapters:books.flatMap(b=>b.chapters),glossaries:Object.fromEntries(books.map(b=>[b.project.id,b.notes?.glossary||[]])),characterDBs:Object.fromEntries(books.map(b=>[b.project.id,b.notes?.characters||[]]))};
+        }
+        if(!Array.isArray(data.chapters))throw Error('Missing chapter list.');
 
         // Validate backup structure
         if (!data.version || !data.exportedAt) {
@@ -168,10 +154,11 @@ const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
 
         // Check if it's a project backup or full backup
         if (data.project) {
-          // Project backup
+          if(!Array.isArray(data.glossary)||!Array.isArray(data.characters)||!data.project.name)throw Error('Incomplete project.');
+          if(data.chapters.length)decode(JSON.stringify({format:'lingua-1',project:data.project,chapters:data.chapters,notes:{glossary:data.glossary,characters:data.characters}}));
           setRestorePreview(data as ProjectBackup);
         } else if (data.projects) {
-          // Full backup
+          if(!Array.isArray(data.projects)||!data.glossaries||!data.characterDBs)throw Error('Incomplete backup.');
           setRestorePreview(data as FullBackup);
         } else {
           throw new Error('Invalid backup file format.');
@@ -195,10 +182,11 @@ const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     try {
       if ('project' in restorePreview) {
         // Single project restore
+        if(!(await fetch('/api/library/snapshot',{method:'POST'})).ok)throw Error('Safety snapshot failed.');
         await onRestoreProject(restorePreview);
         setSuccess(`Project "${restorePreview.project.name}" restored successfully!`);
       } else {
-        // Full backup restore - call API
+        if(!confirm(`Replace ALL local books with ${restorePreview.projects.length} books and ${restorePreview.chapters.length} chapters? A safety snapshot will be saved.`))return;
         const response = await fetch('/api/restore-full-backup', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -210,7 +198,7 @@ const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
           throw new Error(errorData.error || 'Failed to restore backup.');
         }
 
-        setSuccess('Full backup restored successfully! Please refresh the page.');
+        location.reload();
       }
 
       setRestorePreview(null);
@@ -341,18 +329,23 @@ const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
               <div className="p-3 bg-[var(--bg-tertiary)] rounded-md">
                 <p className="text-sm text-[var(--text-secondary)]">Full Backup Summary:</p>
                 <p className="text-xs text-[var(--text-secondary)] mt-1">
-                  {projects.length} projects • {chapters.length} total chapters
+                  {projects.length} projects • All saved chapters
                 </p>
               </div>
             )}
 
             <button
               onClick={handleExportBackup}
-              disabled={backupType === 'project' && !selectedProject}
+              disabled={isProcessing || (backupType === 'project' && !selectedProject)}
               className="w-full bg-[var(--accent-primary)] hover:bg-[var(--accent-secondary)] text-[var(--text-on-accent)] font-semibold py-2 px-4 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               <DownloadIcon /> Export Backup
             </button>
+            <fieldset disabled={isProcessing} className="flex flex-col gap-2">
+              <button onClick={()=>recovery('snapshot')}>Save local SQLite snapshot</button>
+              <button onClick={()=>recovery('files')}>Show recovery snapshots</button>
+              {files.map(id=><button key={id} onClick={()=>recovery('recover',id)}>Restore {new Date(Number(id.split('.')[0])/1e6).toLocaleString()}</button>)}
+            </fieldset>
           </div>
         )}
 

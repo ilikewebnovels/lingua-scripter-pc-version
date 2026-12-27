@@ -39,6 +39,26 @@ try {
   const saved = await (await api('chapters/project/book')).json();
   assert.equal(saved[0].translatedText,'Hello');
   assert.deepEqual(saved[1],{...rows[1],chapterNumber:2});
+  const backup=(await api('library/snapshot','POST',{})).json();
+  assert.equal((await api('chapters/two','DELETE')).status,204);
+  assert.equal((await api('library/trash','POST',{})).json()[0].title,'two');
+  assert.equal((await api('library/trash','POST',{project:'book',id:'two'})).status,200);
+  assert.equal((await api('library/recover','POST',{id:backup.name})).status,200);
+  assert.deepEqual((await api('library/export','POST',{})).json().chapters,saved);
+  assert.equal((await api('restore-full-backup','POST',{projects:[],chapters:[]})).status,400);
+  const cloud=(await api('library/drive','POST',{})).json();
+  assert.equal(cloud.settings.apiKey,undefined);
+  assert.deepEqual((await api('library/drive','POST',{incoming:cloud})).json().chapters,saved);
+  cloud.chapters.pop();
+  assert.equal((await api('library/drive','POST',{incoming:cloud})).status,409);
+  const exchangeLibrary=data=>api('library/exchange','POST',data);
+  const meta=(await exchangeLibrary({action:'begin'})).json();
+  assert.equal(meta.settings.apiKey,undefined);
+  assert.equal((await exchangeLibrary({action:'commit',id:meta.id,count:0,meta})).status,200);
+  assert.deepEqual((await exchangeLibrary({action:'read',id:meta.id,keys:['book/one']})).json().rows,[saved[0]]);
+  const stale=(await exchangeLibrary({action:'begin'})).json();
+  await api('projects/book','PUT',{lastChapterId:'one'});
+  assert.equal((await exchangeLibrary({action:'commit',id:stale.id,count:0,meta:stale})).status,409);
   const sync = versions=>api('chapters/sync/book','POST',{versions,chapters:saved});
   assert.equal((await sync([])).status,409);
   assert.equal((await sync(saved.map(c=>[c.id,c.updatedAt]))).status,200);
@@ -84,6 +104,13 @@ try {
     assert.equal((await exchange({revision,upload})).status,409);
     assert.equal((await api('wireless/stop','POST',{})).status,200);
     assert.equal((await api('chapters/project/book')).json()[1].translatedText,'World');
+    const startLibrary=async()=> (await api('wireless/start','POST',{id:'all',library:true})).json().pair;
+    const first=await startLibrary();assert.ok(first);
+    await api('wireless/stop','POST',{});
+    assert.equal(await startLibrary(),first);
+    await api('wireless/forget','POST',{});
+    assert.notEqual(await startLibrary(),first);
+    await api('wireless/stop','POST',{});
   }
 } finally {
   child.stdin.end();

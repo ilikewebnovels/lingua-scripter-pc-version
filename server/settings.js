@@ -7,7 +7,7 @@ import { readData, writeData, SETTINGS_FILE } from './utils.js';
 const router = express.Router();
 
 // Default settings configuration
-const defaultSettings = {
+export const defaultSettings = {
     provider: 'gemini',
     apiKey: '',
     deepseekApiKey: '',
@@ -51,7 +51,7 @@ router.get('/', async (_, res) => {
 
 // Save settings
 router.post('/', async (req, res) => {
-    await writeData(SETTINGS_FILE, req.body);
+    await writeData(SETTINGS_FILE, {...req.body,syncTime:Date.now()});
     res.json(req.body);
 });
 

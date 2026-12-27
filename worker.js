@@ -13,6 +13,7 @@ import settings from './server/settings.js';
 import memory from './server/translationMemory.js';
 import ai from './server/ai.js';
 import backup from './server/backup.js';
+import {libraryExchange,driveSync} from './server/librarySync.js';
 import epub from './server/export.js';
 
 const app = express();
@@ -24,9 +25,10 @@ for (const target of [app.request, app.response]) {
     Object.setPrototypeOf(target, copy);
 }
 app.use('/api/restore-full-backup', express.json({limit:'300mb'}));
+app.use('/api/library/drive',express.json({limit:'300mb'}));
 app.use(express.json({limit:'50mb'}));
 let tail = Promise.resolve();
-app.use(/^\/api\/(projects|chapters|glossaries|characters|presets|settings|translation-memory|restore-full-backup)(\/|$)/, (req,res,next) => {
+app.use(/^\/api\/(projects|chapters|glossaries|characters|presets|settings|translation-memory|restore-full-backup|library)(\/|$)/, (req,res,next) => {
     if (req.method === 'GET') return next();
     tail = tail.then(() => new Promise(resolve => {
         if (res.destroyed) return resolve();
@@ -43,6 +45,8 @@ app.use('/api/settings', settings);
 app.use('/api/presets', presets);
 app.use('/api/translation-memory', memory);
 app.use('/api/wireless', wireless);
+app.post('/api/library/drive',async(req,res)=>{try{res.json(await driveSync(req.body?.incoming));}catch{res.sendStatus(409);}});
+app.post('/api/library/exchange',async (req,res)=>{try{res.json(await libraryExchange(req.body));}catch{res.sendStatus(409);}});
 app.post('/api/update', checkUpdate);
 app.use('/api', ai, backup, epub);
 

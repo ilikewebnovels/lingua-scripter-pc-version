@@ -41,6 +41,11 @@ export function sql(op, args = {}) {
     });
 }
 export function notesRouter(table) {
+    async function touch(project){
+        const projects=await sql('get',{table:'projects'});
+        const book=projects.find(p=>p.id===project);
+        if(book){book.notesAt=Date.now();await sql('set',{table:'projects',value:projects});}
+    }
     const router = express.Router();
     router.get('/all', async (_, res, next) => {
         try { res.json(await sql('all', { table })); } catch (e) { next(e); }
@@ -54,6 +59,7 @@ export function notesRouter(table) {
             if (JSON.stringify(current) !== JSON.stringify(expected)) return res.sendStatus(409);
             const value = [...current,...additions];
             if (additions.length) await sql('set',{table,project,value});
+            await touch(project);
             res.json(value);
         } catch (e) { next(e); }
     });
@@ -61,6 +67,7 @@ export function notesRouter(table) {
         if (!Array.isArray(req.body)) return res.sendStatus(400);
         try {
             await sql('set', { table, project: req.params.project, value: req.body });
+            await touch(req.params.project);
             res.json(req.body);
         } catch (e) { next(e); }
     });

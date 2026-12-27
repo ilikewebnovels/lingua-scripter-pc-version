@@ -107,6 +107,7 @@ fn initialize(root: &Path) -> Result<Connection> {
     } else if version != 1 {
         return Err("Unsupported database version".into());
     }
+    tx.execute_batch("CREATE TABLE IF NOT EXISTS trash(project TEXT,id TEXT,deleted INTEGER,payload TEXT,PRIMARY KEY(project,id))")?;
     tx.commit()?;
     Ok(db)
 }
@@ -143,7 +144,26 @@ fn dispatch(db: &Connection, a: &V) -> Result<V> {
                 .into())
         }
         "remove" => {
+            db.execute("INSERT OR REPLACE INTO trash SELECT project,id,?,payload FROM chapters WHERE project=? AND id=?",params![a["time"].as_i64().ok_or("Missing time")?,p,id])?;
             db.execute("DELETE FROM chapters WHERE project=? AND id=?", [p, id])?;
+        }
+        "trash" => {
+            db.execute("UPDATE trash SET payload=NULL WHERE deleted < ? AND payload IS NOT NULL",[a["cutoff"].as_i64().ok_or("Missing cutoff")?])?;
+            let mut q=db.prepare("SELECT project,id,deleted,json_extract(payload,'$.title') FROM trash")?;
+            let mut items=vec![];
+            let mut rows=q.query([])?;
+            while let Some(row)=rows.next()? {
+                items.push(json!({"project":row.get::<_,String>(0)?,"id":row.get::<_,String>(1)?,"time":row.get::<_,i64>(2)?,"title":row.get::<_,Option<String>>(3)?}));
+            }
+            return Ok(V::Array(items));
+        }
+        "undelete" => {
+            let text:String=db.query_row("SELECT payload FROM trash WHERE project=? AND id=? AND deleted>=?",params![p,id,a["cutoff"].as_i64().ok_or("Missing cutoff")?],|r|r.get(0))?;
+            let mut row:V=serde_json::from_str(&text)?;
+            row["updatedAt"]=a["time"].clone();
+            db.execute("INSERT INTO chapters SELECT ?,?,(SELECT coalesce(max(pos),0)+1 FROM chapters WHERE project=?),? WHERE EXISTS(SELECT 1 FROM projects WHERE id=?)",params![p,id,p,row.to_string(),p])?;
+            if db.changes()!=1 {return Err("Missing project".into());}
+            db.execute("DELETE FROM trash WHERE project=? AND id=?",[p,id])?;
         }
         "edit" => {
             let old = db
@@ -167,6 +187,15 @@ fn dispatch(db: &Connection, a: &V) -> Result<V> {
             return Ok(row);
         }
         "restore" => {
+            if let Some(items)=v["trash"].as_array(){
+                for item in items {
+                    let project=item["project"].as_str().ok_or("Missing project")?;
+                    let key=item["id"].as_str().ok_or("Missing id")?;
+                    let time=item["time"].as_i64().ok_or("Missing time")?;
+                    db.execute("INSERT INTO trash VALUES(?,?,?,(SELECT payload FROM chapters WHERE project=? AND id=?)) ON CONFLICT(project,id) DO UPDATE SET deleted=excluded.deleted,payload=coalesce(excluded.payload,trash.payload) WHERE excluded.deleted>trash.deleted",params![project,key,time,project,key])?;
+                }
+            }else{ db.execute("DELETE FROM trash",[])?; }
+            for t in ["presets","settings"] { if !v[t].is_null(){replace(db,t,"",&v[t])?;} }
             for table in ["projects", "chapters", "glossaries", "characters"] {
                 db.execute(&format!("DELETE FROM {table}"), [])?;
             }
@@ -195,6 +224,31 @@ fn dispatch(db: &Connection, a: &V) -> Result<V> {
     Ok(V::Null)
 }
 
+fn recovery(db: &mut Connection, root: &Path, source: Option<&str>) -> Result<V> {
+    let dir = root.join("recovery");
+    fs::create_dir_all(&dir)?;
+    let name = source.map(String::from).unwrap_or_else(|| format!("{}.sqlite3", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    if !name.strip_suffix(".sqlite3").is_some_and(|s| s.parse::<u128>().is_ok() && s.bytes().all(|b| b.is_ascii_digit())) { return Err("Invalid snapshot".into()); }
+    let file = dir.join(&name);
+    if source.is_some() != file.try_exists()? { return Err("Snapshot unavailable".into()); }
+    db.execute("ATTACH DATABASE ? AS recovery", [file.to_str().ok_or("Invalid path")?])?;
+    let result = (|| -> Result<V> {
+        let tx = db.transaction()?;
+        for t in TABLES.into_iter().filter(|t| *t != "settings").chain(["trash"]) {
+            if source.is_some() {
+                tx.execute_batch(&format!("DELETE FROM main.{t}; INSERT INTO main.{t} SELECT * FROM recovery.{t};"))?;
+            } else {
+                tx.execute_batch(&format!("CREATE TABLE recovery.{t} AS SELECT * FROM main.{t};"))?;
+            }
+        }
+        if tx.query_row("PRAGMA recovery.integrity_check", [], |r| r.get::<_,String>(0))? != "ok" { return Err("Bad snapshot".into()); }
+        tx.commit()?;
+        Ok(json!({"name":name,"path":file}))
+    })();
+    db.execute_batch("DETACH DATABASE recovery")?;
+    if result.is_err() && source.is_none() { let _ = fs::remove_file(file); }
+    result
+}
 fn main() -> Result<()> {
     let root = env::args_os().nth(1).ok_or("Missing library directory")?;
     let mut db = initialize(Path::new(&root))?;
@@ -213,6 +267,16 @@ fn main() -> Result<()> {
             }
         };
         let result = (|| -> Result<V> {
+            let root = Path::new(&root);
+            match request["op"].as_str() {
+                Some("backup") => return recovery(&mut db, root, None),
+                Some("recover") => {
+                    recovery(&mut db, root, None)?;
+                    return recovery(&mut db, root, Some(request["id"].as_str().ok_or("Missing name")?));
+                },
+                Some("restore") => { recovery(&mut db, root, None)?; },
+                _ => ()
+            }
             let tx = db.transaction()?;
             let value = dispatch(&tx, &request)?;
             tx.commit()?;

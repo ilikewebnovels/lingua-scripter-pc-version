@@ -40,7 +40,7 @@ router.put('/:id', route(async (req,res) => {
 router.delete('/:id', route(async (req,res) => {
     const { id } = req.params;
     const project = await sql('find', { id });
-    if (project) await sql('remove', { project, id });
+    if (project) await sql('remove', { project, id,time:Date.now() });
     res.sendStatus(204);
 }));
 router.post('/sync/:project', route(async (req,res) => {

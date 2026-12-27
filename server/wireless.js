@@ -4,6 +4,10 @@ import { once } from 'node:events';
 import { randomBytes, X509Certificate, createHash } from 'node:crypto';
 import express from 'express';
 import selfsigned from 'selfsigned';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {DATA_DIR} from './utils.js';
+import {clearSession} from './librarySync.js';
 
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 let local;
@@ -37,12 +41,13 @@ async function exchange(id, data) {
     return { id, revision: (await snapshot(id)).revision };
 }
 
-export async function listenBook(host, id, handler = exchange, port = 39471) {
-    const cert = await selfsigned.generate([{ name: 'commonName', value: host }], {
+export async function listenBook(host, id, handler = exchange, port = 39471, trust) {
+    const cert = trust?.cert || await selfsigned.generate([{ name: 'commonName', value: host }], {
         keySize: 2048, algorithm: 'sha256', notBeforeDate: new Date(Date.now()-60000),
         extensions: [{ name: 'subjectAltName', altNames: [{ type: 7, ip: host }] }],
     });
-    const token = randomBytes(24).toString('base64url');
+    const token = trust?.token || randomBytes(24).toString('base64url');
+    if(trust&&!trust.cert)await fs.writeFile(trust.file,JSON.stringify({host,cert,token}),{mode:0o600});
     const pin = createHash('sha256').update(new X509Certificate(cert.cert).raw).digest('base64url');
     const app = express();
     app.disable('x-powered-by');
@@ -60,11 +65,14 @@ export async function listenBook(host, id, handler = exchange, port = 39471) {
 }
 let active;
 function stop() {
+    clearSession();
     if (!active) return;
     clearTimeout(active.timer);
     active.server.close(); active.server.closeAllConnections(); active = undefined;
 }
 export const wireless = express.Router();
+const trustFile=()=>path.join(DATA_DIR,'wifi-trust.private');
+wireless.post('/forget',async (_,res,next)=>{try{stop();await fs.rm(trustFile(),{force:true});res.json({stopped:true});}catch(e){next(e);}});
 wireless.post('/stop', (_, res) => { stop(); res.json({ stopped: true }); });
 wireless.post('/start', async (req, res) => {
     const id = req.body?.id;
@@ -72,9 +80,18 @@ wireless.post('/start', async (req, res) => {
         /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(n.address))?.address;
     if (!host || typeof id !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(id)) return res.sendStatus(400);
     try {
-        await snapshot(id);
+        const whole=id==='all'&&req.body.library===true;
+        if(!whole)await snapshot(id);
         stop();
-        const session = await listenBook(host, id);
+        let trust;
+        if(whole){
+            const file=trustFile();trust={file};
+            try{
+                const saved=JSON.parse(await fs.readFile(file,'utf8'));
+                if(saved.host===host&&Date.parse(new X509Certificate(saved.cert.cert).validTo)>Date.now()+3600000)trust=saved;
+            }catch(e){if(e.code!=='ENOENT')throw e;}
+        }
+        const session = await listenBook(host, id,whole?(_,body)=>local('library/exchange','POST',body):exchange,39471,trust);
         active = { ...session, timer: setTimeout(stop, 3600000) };
         res.json({ pair: session.pair });
     } catch { res.sendStatus(409); }
